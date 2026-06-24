@@ -8,7 +8,7 @@ export CGIMAP_PASSWORD=$POSTGRES_PASSWORD
 export CGIMAP_OAUTH_HOST=$POSTGRES_HOST
 export CGIMAP_UPDATE_HOST=$POSTGRES_HOST
 # Export CGIMAP configuration
-export CGIMAP_LOGFILE="/var/www/log/cgimap.log"
+export CGIMAP_LOGFILE="/tmp/cgimap.log"
 export CGIMAP_MEMCACHE=$MEMCACHE_SERVER
 # Average number of bytes/s to allow each client
 export CGIMAP_RATELIMIT="204800"
@@ -35,5 +35,7 @@ else
   psql -h $POSTGRES_HOST -U $POSTGRES_USER -c "SHOW enable_mergejoin;"
   psql -h $POSTGRES_HOST -U $POSTGRES_USER -c "SHOW enable_hashjoin;"
   # Start the cgimap service
-  /usr/local/bin/openstreetmap-cgimap --port=8000 --daemon --instances=10
+  # (el .deb instala el binario en /usr/bin, no en /usr/local/bin como asumía el script;
+  #  sin --daemon para que el proceso quede en primer plano y el contenedor siga vivo)
+  /usr/bin/openstreetmap-cgimap --port=8000 --instances=10
 fi

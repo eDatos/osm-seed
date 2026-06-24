@@ -18,6 +18,7 @@ RUN apt-get update && \
     apache2 apache2-dev libapache2-mod-fcgid libapr1-dev libaprutil1-dev \
     postgresql-client libpq-dev libxml2-dev libyaml-dev \
     libgd-dev \
+    libvips \
     pngcrush optipng advancecomp pngquant jhead jpegoptim gifsicle libjpeg-progs unzip\
     && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
     && apt-get install -y nodejs \
@@ -26,7 +27,13 @@ RUN apt-get update && \
 
 
 # Clone OSM Website
-ENV OPENSTREETMAP_WEBSITE_GITSHA=a244e419719ded592fb87e7ffd360f6e462a0d67
+# Baseline ISTAC: tip de master openstreetmap-website (2026-06-23). Este commit ya fija
+# @openstreetmap/id 2.41.0 en su package.json, por lo que iD desplegado = 2.41.0.
+# NOTA (futuro GitLab interno): cuando este repo se aloje en el GitLab de ISTAC (fork propio),
+# cambiar OSM_WEBSITE_URL al archivo zip del GitLab (p.ej.
+# https://<gitlab-interno>/<grupo>/openstreetmap-website/-/archive/${OPENSTREETMAP_WEBSITE_GITSHA}/openstreetmap-website-${OPENSTREETMAP_WEBSITE_GITSHA}.zip)
+# para construir desde el fork y NO desde el repo oficial de GitHub. (Idem para iD si se publica un fork propio.)
+ENV OPENSTREETMAP_WEBSITE_GITSHA=137ed39cf4274508632c68f984a2e5fb14c620e1
 ENV OSM_WEBSITE_URL=https://github.com/openstreetmap/openstreetmap-website/archive/${OPENSTREETMAP_WEBSITE_GITSHA}.zip
 RUN rm -rf $workdir/* && curl -fsSL $OSM_WEBSITE_URL -o /tmp/openstreetmap-website.zip && \
     unzip /tmp/openstreetmap-website.zip -d /tmp && \
