@@ -1,0 +1,138 @@
+# Override local para Custom-OSM (ARTE Consultores)
+# Adapta el despliegue osm-seed al entorno local SIN modificar ningún fichero upstream.
+#
+# Motivo principal: la carpeta del proyecto está en una unidad de red/mapeada (W:/«entorno de
+# trabajo»). Docker Desktop NO puede hacer bind-mount de rutas de red, así que todo el
+# almacenamiento persistente se reasigna a *named volumes* gestionados por Docker (viven dentro
+# de la VM de Docker, no en disco compartido). Los volúmenes se mezclan por ruta de destino, de
+# modo que estas entradas SUSTITUYEN a los bind-mounts `../data/*` de los compose de osm-seed.
+#
+# Uso (plano de edición base):
+#   docker compose -f compose/web.yml -f compose/override.local.yml up -d --build
+
+services:
+  # NOTA: la imagen osmseed-web:v1 incluye un fix en start.sh (rm de PID files de Apache al arrancar)
+  # para evitar el bucle de reinicio "httpd already running" tras suspender/reanudar el equipo.
+  db:
+    # wal_level=logical es prerrequisito de osmdbt (replicación por minuto). El plugin osm-logical
+    # ya viene en la imagen; el usuario postgres (superusuario) ya tiene atributo REPLICATION.
+    command:
+      - "postgres"
+      - "-c"
+      - "wal_level=logical"
+      - "-c"
+      - "max_replication_slots=10"
+      - "-c"
+      - "max_wal_senders=10"
+    volumes:
+      - osm-db-data:/var/lib/postgresql/data
+
+  # CGImap (C++): acelera lecturas pesadas (/api/0.6/map). El web (Apache) le hace
+  # proxy fcgi vía CGIMAP_URL:CGIMAP_PORT. Sin puerto de host (solo red interna) → sin
+  # colisión con el :80 de web. Volumen en named volume (unidad de red).
+  cgimap:
+    image: osmseed-cgimap:v1
+    build:
+      context: ../images/cgimap
+      dockerfile: Dockerfile
+    env_file:
+      - ../envs/.env.db
+    volumes:
+      - cgimap-data:/apps/data/
+    depends_on:
+      - db
+    restart: always
+
+  # Feed de replicación de changesets para OSMCha:
+  # produce replication/changesets (state.yaml + NNN/NNN/NNN.osm.gz) leyendo la apidb.
+  changeset-replication:
+    build:
+      context: ../images/changeset-replication-job
+      dockerfile: Dockerfile
+    env_file:
+      - ../envs/.env.db
+    volumes:
+      - changeset-data:/mnt/changesets
+    depends_on:
+      - db
+    restart: always
+
+  # Sirve el feed por HTTP para que OSMCha lo consuma vía OSM_PLANET_BASE_URL
+  # (http://host.docker.internal:8082/).
+  replication-web:
+    image: nginx:alpine
+    volumes:
+      - changeset-data:/usr/share/nginx/html:ro
+    ports:
+      - "8082:80"
+    depends_on:
+      - changeset-replication
+    restart: always
+
+  # Replicación de DATOS por minuto (osmdbt): produce state.txt (sequenceNumber=) + NNN/NNN/NNN.osc.gz
+  # leyendo la replicación lógica de PostgreSQL. Crea el slot 'osm_repl' él mismo. Sin S3 (local).
+  replication-job:
+    build:
+      context: ../images/replication-job
+      dockerfile: Dockerfile
+    env_file:
+      - ../envs/.env.db
+    environment:
+      CLOUDPROVIDER: "none"
+      REPLICATION_SLOT: "osm_repl"
+      WORKING_DIRECTORY: "/mnt/data"
+    volumes:
+      - minute-data:/mnt/data
+      - osmx-data:/mnt/osmx   # compartido con adiff-builder para sembrar la .osmx (osmosis tiene osmosis)
+    depends_on:
+      - db
+    restart: always
+
+  # Sirve el feed por minuto por HTTP para osm-cli (http://minute-web/ interno; :8084 host)
+  minute-web:
+    image: nginx:alpine
+    volumes:
+      - minute-data:/usr/share/nginx/html:ro
+    ports:
+      - "8084:80"
+    depends_on:
+      - replication-job
+    restart: always
+
+  # Generador de augmented diffs (osmx-adiff-builder): consume el feed por minuto (minute-web),
+  # genera split-adiffs por changeset con osmx-rs, los fusiona y los deja en bucket-data/changesets.
+  adiff-builder:
+    build:
+      context: ../../adiff-builder
+      dockerfile: Dockerfile
+    environment:
+      OSMX_DB: "/mnt/osmx/planet.osmx"
+      STAGE_DIR: "/mnt/osmcha"
+      REPLICATION_URL: "http://minute-web"
+    volumes:
+      - osmx-data:/mnt/osmx
+      - osmcha-stage:/mnt/osmcha
+    depends_on:
+      - minute-web
+    restart: always
+
+  # Sirve los .adiff (gzip) en :8083 (= OSMCHA_ADIFF_SERVICE_URL). Config con Content-Encoding+CORS.
+  adiff-web:
+    build:
+      context: ../../adiff-builder
+      dockerfile: Dockerfile.nginx
+    volumes:
+      - osmcha-stage:/srv:ro
+    ports:
+      - "8083:80"
+    depends_on:
+      - adiff-builder
+    restart: always
+
+volumes:
+  osm-db-data:
+  changeset-data:
+  cgimap-data:
+  minute-data:
+  osmx-data:
+  osmcha-stage:

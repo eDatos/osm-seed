@@ -26,19 +26,15 @@ RUN apt-get update && \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 
-# Clone OSM Website
-# Baseline ISTAC: tip de master openstreetmap-website (2026-06-23). Este commit ya fija
+# Código de openstreetmap-website desde NUESTRO fork, vía clon local (sin red ni GitHub).
+# Baseline ISTAC: tip de master openstreetmap-website (2026-06-23, commit abajo). Ese commit ya fija
 # @openstreetmap/id 2.41.0 en su package.json, por lo que iD desplegado = 2.41.0.
-# NOTA (futuro GitLab interno): cuando este repo se aloje en el GitLab de ISTAC (fork propio),
-# cambiar OSM_WEBSITE_URL al archivo zip del GitLab (p.ej.
-# https://<gitlab-interno>/<grupo>/openstreetmap-website/-/archive/${OPENSTREETMAP_WEBSITE_GITSHA}/openstreetmap-website-${OPENSTREETMAP_WEBSITE_GITSHA}.zip)
-# para construir desde el fork y NO desde el repo oficial de GitHub. (Idem para iD si se publica un fork propio.)
+# website-src.tar lo genera osm-seed/compose/build-local-src.sh (git archive del clon local en
+# repos/openstreetmap-website) y se deja en este build context (images/web). Es el contenido
+# COMMITEADO (LF, sin .git). Para cambiar el pin: re-checkout del clon + regenerar el tar.
 ENV OPENSTREETMAP_WEBSITE_GITSHA=137ed39cf4274508632c68f984a2e5fb14c620e1
-ENV OSM_WEBSITE_URL=https://github.com/openstreetmap/openstreetmap-website/archive/${OPENSTREETMAP_WEBSITE_GITSHA}.zip
-RUN rm -rf $workdir/* && curl -fsSL $OSM_WEBSITE_URL -o /tmp/openstreetmap-website.zip && \
-    unzip /tmp/openstreetmap-website.zip -d /tmp && \
-    mv /tmp/openstreetmap-website-$OPENSTREETMAP_WEBSITE_GITSHA/* $workdir && \
-    rm -rf /tmp/*
+COPY website-src.tar /tmp/website-src.tar
+RUN rm -rf $workdir/* && tar -xf /tmp/website-src.tar -C $workdir && rm /tmp/website-src.tar
 
 RUN gem install bundler && \
     bundle install && \

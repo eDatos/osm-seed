@@ -13,11 +13,14 @@ RUN apt-get update -qq && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-    
-# Clone application.
+
+# Código de openstreetmap-cgimap desde NUESTRO fork, vía clon local (sin red ni GitHub).
+# cgimap-src.tar lo genera osm-seed/compose/build-local-src.sh (git archive del commit 564e8934,
+# que es ancestro de develop y por tanto está en el fork/clon) y se deja en este build context
+# (images/cgimap). Es el contenido COMMITEADO (LF, sin .git). Se conservan los 2 sed del branding.
 ENV CGIMAP_GITSHA=564e89349272097572063dcd6b8c32c049b823dc
-RUN git clone https://github.com/zerebubuth/openstreetmap-cgimap.git /app \
-&& git checkout $CGIMAP_GITSHA \
+COPY cgimap-src.tar /tmp/cgimap-src.tar
+RUN tar -xf /tmp/cgimap-src.tar -C /app && rm /tmp/cgimap-src.tar \
 && sed -i 's#OpenStreetMap and contributors#osmseed is dedicated to the public domain except where otherwise noted.#g' include/cgimap/output_formatter.hpp \
 && sed -i 's#http://www.openstreetmap.org/copyright#https://github.com/osm-seed#g' include/cgimap/output_formatter.hpp
 # Compile, install and remove source
