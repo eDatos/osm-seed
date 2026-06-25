@@ -208,9 +208,9 @@ setup_production() {
   log_and_tail /var/log/apache2/access.log
 
   echo "Starting Apache server..."
-  # Limpia PID files obsoletos: tras un reinicio en caliente (p.ej. suspender/reanudar el equipo)
-  # el contenedor se reinicia conservando su FS y apachectl aborta con "httpd already running",
-  # dejando el contenedor en bucle de reinicio. Borrarlos antes de arrancar lo evita.
+  # Clean up stale PID files: after a hot restart (e.g. suspending/resuming the machine)
+  # the container restarts keeping its FS and apachectl aborts with "httpd already running",
+  # leaving the container in a restart loop. Removing them before starting avoids this.
   rm -f /var/run/apache2/apache2.pid /var/run/apache2/*.pid
   start_background_jobs &
   apachectl -k start -DFOREGROUND
