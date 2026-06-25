@@ -32,6 +32,21 @@ services:
   web:
     ports: !override
       - "${WEB_PORT:-80}:80"
+    # CAS / OIDC (EDATOS-5806): injected from deploy.env via compose interpolation (up.sh exports the
+    # deploy.env values, so ${OSM_PUBLIC_URL} inside CAS_OIDC_REDIRECT_URI is already expanded here).
+    # start.sh renders these into config/settings.local.yml; if CAS_OIDC_ISSUER is empty, CAS is off
+    # and the OSM keeps password login. These add to the web env_file (.env.web/.env.db).
+    environment:
+      CAS_OIDC_ISSUER: "${CAS_OIDC_ISSUER:-}"
+      CAS_OIDC_CLIENT_ID: "${CAS_OIDC_CLIENT_ID:-}"
+      CAS_OIDC_CLIENT_SECRET: "${CAS_OIDC_CLIENT_SECRET:-}"
+      CAS_OIDC_REDIRECT_URI: "${CAS_OIDC_REDIRECT_URI:-}"
+      CAS_OIDC_SCOPE: "${CAS_OIDC_SCOPE:-openid,profile,groups}"
+      CAS_APP_CODE: "${CAS_APP_CODE:-CAPTURA_GEO}"
+      CAS_ACL_CLAIM: "${CAS_ACL_CLAIM:-acl}"
+      CAS_ROLE_ADMIN: "${CAS_ROLE_ADMIN:-ADMINISTRADOR}"
+      CAS_ROLE_OSMCHA: "${CAS_ROLE_OSMCHA:-TECNICO_PRODUCCION}"
+      CAS_ROLE_MAPPER: "${CAS_ROLE_MAPPER:-GESTOR}"
 
   # CGImap (C++): speeds up heavy reads (/api/0.6/map). The web (Apache) fcgi-proxies to
   # it via CGIMAP_URL:CGIMAP_PORT. No host port (internal network only) -> no collision

@@ -38,6 +38,28 @@ EOF
   #### Initializing an empty $workdir/config/settings.local.yml file, typically used for development settings
   echo "" > $workdir/config/settings.local.yml
 
+  #### CAS / OIDC (Custom-OSM, EDATOS-5806): render the CAS connection settings into
+  #### settings.local.yml from the CAS_* env vars. The OSM website registers the OpenID Connect
+  #### provider only when cas_oidc_issuer is present, so leaving CAS_OIDC_ISSUER empty keeps the
+  #### default (password) login. A nested YAML hash is far easier here than env -> config-gem.
+  case "$CAS_OIDC_ISSUER" in http://*|https://*)
+    CAS_SCOPE_YAML="[$(echo "${CAS_OIDC_SCOPE:-openid,profile,groups}" | sed 's/[[:space:]]//g; s/,/", "/g; s/^/"/; s/$/"/')]"
+    cat <<EOF >> "$workdir/config/settings.local.yml"
+cas_oidc_issuer: "${CAS_OIDC_ISSUER}"
+cas_oidc_client_id: "${CAS_OIDC_CLIENT_ID}"
+cas_oidc_client_secret: "${CAS_OIDC_CLIENT_SECRET}"
+cas_oidc_redirect_uri: "${CAS_OIDC_REDIRECT_URI}"
+cas_oidc_scope: ${CAS_SCOPE_YAML}
+cas_app_code: "${CAS_APP_CODE:-CAPTURA_GEO}"
+cas_acl_claim: "${CAS_ACL_CLAIM:-acl}"
+cas_role_admin: "${CAS_ROLE_ADMIN:-ADMINISTRADOR}"
+cas_role_osmcha: "${CAS_ROLE_OSMCHA:-TECNICO_PRODUCCION}"
+cas_role_mapper: "${CAS_ROLE_MAPPER:-GESTOR}"
+EOF
+    echo "[start.sh] CAS/OIDC provider configured (issuer: ${CAS_OIDC_ISSUER})."
+    ;;
+  esac
+
   #### Setting up server_url and server_protocol
   SERVER_URL_CLEAN=$(echo "$SERVER_URL" | sed 's|/$||')
   sed -i -e 's/^server_protocol: ".*"/server_protocol: "'$SERVER_PROTOCOL'"/g' $workdir/config/settings.yml
