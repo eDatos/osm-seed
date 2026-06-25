@@ -35,7 +35,7 @@ else
   psql -h $POSTGRES_HOST -U $POSTGRES_USER -c "SHOW enable_mergejoin;"
   psql -h $POSTGRES_HOST -U $POSTGRES_USER -c "SHOW enable_hashjoin;"
   # Start the cgimap service
-  # (el .deb instala el binario en /usr/bin, no en /usr/local/bin como asumía el script;
-  #  sin --daemon para que el proceso quede en primer plano y el contenedor siga vivo)
+  # (the .deb installs the binary in /usr/bin, not /usr/local/bin as the script assumed;
+  #  no --daemon so the process stays in the foreground and keeps the container alive)
   /usr/bin/openstreetmap-cgimap --port=8000 --instances=10
 fi

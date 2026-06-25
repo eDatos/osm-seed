@@ -1,21 +1,21 @@
-# Override local para Custom-OSM (ARTE Consultores)
-# Adapta el despliegue osm-seed al entorno local SIN modificar ningún fichero upstream.
+# Local override for Custom-OSM (ARTE Consultores)
+# Adapts the osm-seed deployment to the local environment WITHOUT modifying any upstream file.
 #
-# Motivo principal: la carpeta del proyecto está en una unidad de red/mapeada (W:/«entorno de
-# trabajo»). Docker Desktop NO puede hacer bind-mount de rutas de red, así que todo el
-# almacenamiento persistente se reasigna a *named volumes* gestionados por Docker (viven dentro
-# de la VM de Docker, no en disco compartido). Los volúmenes se mezclan por ruta de destino, de
-# modo que estas entradas SUSTITUYEN a los bind-mounts `../data/*` de los compose de osm-seed.
+# Main reason: the project folder lives on a network/mapped drive (W:/"entorno de
+# trabajo"). Docker Desktop CANNOT bind-mount network paths, so all persistent storage is
+# reassigned to Docker-managed *named volumes* (they live inside the Docker VM, not on the
+# shared disk). Volumes are merged by target path, so these entries REPLACE the `../data/*`
+# bind-mounts from the osm-seed compose files.
 #
-# Uso (plano de edición base):
+# Usage (base compose + this override):
 #   docker compose -f compose/web.yml -f compose/override.local.yml up -d --build
 
 services:
-  # NOTA: la imagen osmseed-web:v1 incluye un fix en start.sh (rm de PID files de Apache al arrancar)
-  # para evitar el bucle de reinicio "httpd already running" tras suspender/reanudar el equipo.
+  # NOTE: the osmseed-web:v1 image includes a fix in start.sh (removes Apache PID files on startup)
+  # to avoid the "httpd already running" restart loop after suspending/resuming the machine.
   db:
-    # wal_level=logical es prerrequisito de osmdbt (replicación por minuto). El plugin osm-logical
-    # ya viene en la imagen; el usuario postgres (superusuario) ya tiene atributo REPLICATION.
+    # wal_level=logical is a prerequisite for osmdbt (minutely replication). The osm-logical plugin
+    # already ships in the image; the postgres user (superuser) already has the REPLICATION attribute.
     command:
       - "postgres"
       - "-c"
@@ -27,9 +27,15 @@ services:
     volumes:
       - osm-db-data:/var/lib/postgresql/data
 
-  # CGImap (C++): acelera lecturas pesadas (/api/0.6/map). El web (Apache) le hace
-  # proxy fcgi vía CGIMAP_URL:CGIMAP_PORT. Sin puerto de host (solo red interna) → sin
-  # colisión con el :80 de web. Volumen en named volume (unidad de red).
+  # Web host port parameterized by environment. The base web.yml hardcodes 80:80; with
+  # !override we replace the ports list WITHOUT touching the upstream file.
+  web:
+    ports: !override
+      - "${WEB_PORT:-80}:80"
+
+  # CGImap (C++): speeds up heavy reads (/api/0.6/map). The web (Apache) fcgi-proxies to
+  # it via CGIMAP_URL:CGIMAP_PORT. No host port (internal network only) -> no collision
+  # with web's :80. Storage on a named volume (network drive).
   cgimap:
     image: osmseed-cgimap:v1
     build:
@@ -43,8 +49,8 @@ services:
       - db
     restart: always
 
-  # Feed de replicación de changesets para OSMCha:
-  # produce replication/changesets (state.yaml + NNN/NNN/NNN.osm.gz) leyendo la apidb.
+  # Changeset replication feed for OSMCha:
+  # produces replication/changesets (state.yaml + NNN/NNN/NNN.osm.gz) by reading the apidb.
   changeset-replication:
     build:
       context: ../images/changeset-replication-job
@@ -57,20 +63,20 @@ services:
       - db
     restart: always
 
-  # Sirve el feed por HTTP para que OSMCha lo consuma vía OSM_PLANET_BASE_URL
+  # Serves the feed over HTTP so OSMCha can consume it via OSM_PLANET_BASE_URL
   # (http://host.docker.internal:8082/).
   replication-web:
     image: nginx:alpine
     volumes:
       - changeset-data:/usr/share/nginx/html:ro
     ports:
-      - "8082:80"
+      - "${FEED_PORT:-8082}:80"
     depends_on:
       - changeset-replication
     restart: always
 
-  # Replicación de DATOS por minuto (osmdbt): produce state.txt (sequenceNumber=) + NNN/NNN/NNN.osc.gz
-  # leyendo la replicación lógica de PostgreSQL. Crea el slot 'osm_repl' él mismo. Sin S3 (local).
+  # Minutely DATA replication (osmdbt): produces state.txt (sequenceNumber=) + NNN/NNN/NNN.osc.gz
+  # by reading PostgreSQL logical replication. Creates the 'osm_repl' slot itself. No S3 (local).
   replication-job:
     build:
       context: ../images/replication-job
@@ -83,27 +89,27 @@ services:
       WORKING_DIRECTORY: "/mnt/data"
     volumes:
       - minute-data:/mnt/data
-      - osmx-data:/mnt/osmx   # compartido con adiff-builder para sembrar la .osmx (osmosis tiene osmosis)
+      - osmx-data:/mnt/osmx   # shared with adiff-builder to seed the .osmx
     depends_on:
       - db
     restart: always
 
-  # Sirve el feed por minuto por HTTP para osm-cli (http://minute-web/ interno; :8084 host)
+  # Serves the minutely feed over HTTP for osm-cli (http://minute-web/ internal; :8084 host)
   minute-web:
     image: nginx:alpine
     volumes:
       - minute-data:/usr/share/nginx/html:ro
     ports:
-      - "8084:80"
+      - "${MINUTE_PORT:-8084}:80"
     depends_on:
       - replication-job
     restart: always
 
-  # Generador de augmented diffs (osmx-adiff-builder): consume el feed por minuto (minute-web),
-  # genera split-adiffs por changeset con osmx-rs, los fusiona y los deja en bucket-data/changesets.
+  # Augmented-diff generator (osmx-adiff-builder): consumes the minutely feed (minute-web),
+  # generates per-changeset split-adiffs with osmx-rs, merges them and writes to bucket-data/changesets.
   adiff-builder:
     build:
-      context: ../../adiff-builder
+      context: ../../osmx-adiff-builder
       dockerfile: Dockerfile
     environment:
       OSMX_DB: "/mnt/osmx/planet.osmx"
@@ -116,15 +122,15 @@ services:
       - minute-web
     restart: always
 
-  # Sirve los .adiff (gzip) en :8083 (= OSMCHA_ADIFF_SERVICE_URL). Config con Content-Encoding+CORS.
+  # Serves the .adiff files (gzip) on :8083 (= OSMCHA_ADIFF_SERVICE_URL). Configured with Content-Encoding+CORS.
   adiff-web:
     build:
-      context: ../../adiff-builder
+      context: ../../osmx-adiff-builder
       dockerfile: Dockerfile.nginx
     volumes:
       - osmcha-stage:/srv:ro
     ports:
-      - "8083:80"
+      - "${ADIFF_PORT:-8083}:80"
     depends_on:
       - adiff-builder
     restart: always
