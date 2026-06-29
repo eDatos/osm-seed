@@ -45,8 +45,8 @@ services:
       CAS_APP_CODE: "${CAS_APP_CODE:-CAPTURA_GEO}"
       CAS_ACL_CLAIM: "${CAS_ACL_CLAIM:-acl}"
       CAS_ROLE_ADMIN: "${CAS_ROLE_ADMIN:-ADMINISTRADOR}"
-      CAS_ROLE_OSMCHA: "${CAS_ROLE_OSMCHA:-TECNICO_PRODUCCION}"
-      CAS_ROLE_MAPPER: "${CAS_ROLE_MAPPER:-GESTOR}"
+      CAS_ROLE_OSMCHA: "${CAS_ROLE_OSMCHA:-TECNICO_DIFUSION}"
+      CAS_ROLE_MAPPER: "${CAS_ROLE_MAPPER:-TECNICO_PRODUCCION}"
 
   # CGImap (C++): speeds up heavy reads (/api/0.6/map). The web (Apache) fcgi-proxies to
   # it via CGIMAP_URL:CGIMAP_PORT. No host port (internal network only) -> no collision

@@ -53,8 +53,8 @@ cas_oidc_scope: ${CAS_SCOPE_YAML}
 cas_app_code: "${CAS_APP_CODE:-CAPTURA_GEO}"
 cas_acl_claim: "${CAS_ACL_CLAIM:-acl}"
 cas_role_admin: "${CAS_ROLE_ADMIN:-ADMINISTRADOR}"
-cas_role_osmcha: "${CAS_ROLE_OSMCHA:-TECNICO_PRODUCCION}"
-cas_role_mapper: "${CAS_ROLE_MAPPER:-GESTOR}"
+cas_role_osmcha: "${CAS_ROLE_OSMCHA:-TECNICO_DIFUSION}"
+cas_role_mapper: "${CAS_ROLE_MAPPER:-TECNICO_PRODUCCION}"
 EOF
     echo "[start.sh] CAS/OIDC provider configured (issuer: ${CAS_OIDC_ISSUER})."
     ;;
