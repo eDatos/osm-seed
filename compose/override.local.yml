@@ -26,6 +26,11 @@ services:
       - "max_wal_senders=10"
     volumes:
       - osm-db-data:/var/lib/postgresql/data
+    # Local-only DB port for SQL clients (DBeaver/psql). Bound to 127.0.0.1 so it is reachable only
+    # from this host, never the network. The base web.yml leaves the port commented out (no ports
+    # key), so this just ADDS the mapping (no !override needed). Parameterized from deploy.env.
+    ports:
+      - "127.0.0.1:${OSM_DB_PORT:-55432}:5432"
 
   # Web host port parameterized by environment. The base web.yml hardcodes 80:80; with
   # !override we replace the ports list WITHOUT touching the upstream file.
