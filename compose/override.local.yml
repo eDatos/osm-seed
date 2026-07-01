@@ -59,8 +59,11 @@ services:
   cgimap:
     image: osmseed-cgimap:v1
     build:
-      context: ../images/cgimap
-      dockerfile: Dockerfile
+      # Build context = the openstreetmap-cgimap submodule's own working tree (see CLAUDE.md,
+      # "Building images from the local clones"). The Dockerfile itself stays in osm-seed, so it
+      # is referenced from outside that context.
+      context: ../../openstreetmap-cgimap
+      dockerfile: ../osm-seed/images/cgimap/Dockerfile
     env_file:
       - ../envs/.env.db
     volumes:
