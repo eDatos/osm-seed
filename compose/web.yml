@@ -18,8 +18,11 @@ services:
   web:
     image: osmseed-web:v1
     build:
-      context: ../images/web
-      dockerfile: Dockerfile
+      # Build context = the openstreetmap-website submodule's own working tree (see CLAUDE.md,
+      # "Building images from the local clones"). The Dockerfile itself stays in osm-seed, so it
+      # is referenced from outside that context.
+      context: ../../openstreetmap-website
+      dockerfile: ../osm-seed/images/web/Dockerfile
     ports:
     - '80:80'
     env_file:
