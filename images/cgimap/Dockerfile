@@ -44,6 +44,7 @@ RUN groupadd -g 61000 cgimap && \
 
 EXPOSE 8000
 
-COPY ./*.sh .
+# osm-seed-local scripts (start.sh, liveness.sh), from the "osmseed" additional context.
+COPY --from=osmseed ./*.sh .
 
 CMD ["/start.sh"]

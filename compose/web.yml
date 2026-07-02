@@ -20,9 +20,13 @@ services:
     build:
       # Build context = the openstreetmap-website submodule's own working tree (see CLAUDE.md,
       # "Building images from the local clones"). The Dockerfile itself stays in osm-seed, so it
-      # is referenced from outside that context.
+      # is referenced from outside that context. The osm-seed-local build files (start.sh,
+      # liveness.sh, patches/, config/) are NOT in that context, so they are pulled from the named
+      # "osmseed" additional context (= osm-seed/images/web) via COPY --from=osmseed.
       context: ../../openstreetmap-website
       dockerfile: ../osm-seed/images/web/Dockerfile
+      additional_contexts:
+        - osmseed=../images/web
     ports:
     - '80:80'
     env_file:

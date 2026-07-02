@@ -67,8 +67,8 @@ RUN SECRET_KEY_BASE_DUMMY=1  \
     bundle exec i18n export && \
     bundle exec rails assets:precompile
 
-# Apply patches for OSM
-COPY patches/ /$workdir/
+# Apply patches for OSM (osm-seed-local, from the "osmseed" additional context)
+COPY --from=osmseed patches/ /$workdir/
 RUN patch /$workdir/config/initializers/doorkeeper.rb /$workdir/config/initializers/doorkeeper.rb.patch
 
 
@@ -135,8 +135,8 @@ RUN BUILD_DEPS=" \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 
-# Apache configuration
-COPY config/production.conf /etc/apache2/sites-available/production.conf
+# Apache configuration (osm-seed-local, from the "osmseed" additional context)
+COPY --from=osmseed config/production.conf /etc/apache2/sites-available/production.conf
 
 RUN passenger-install-apache2-module --snippet > /etc/apache2/mods-available/passenger.load && \
     passenger-config build-native-support
@@ -155,8 +155,9 @@ WORKDIR $workdir
 COPY --chown=www-data:www-data --from=builder /var/www /$workdir
 COPY --from=builder /usr/local/bundle /usr/local/bundle
 
-COPY config/settings.yml $workdir/config/
-COPY start.sh liveness.sh $workdir/
+# osm-seed-local files (customized settings.yml + entrypoint), from the "osmseed" context.
+COPY --from=osmseed config/settings.yml $workdir/config/
+COPY --from=osmseed start.sh liveness.sh $workdir/
 
 RUN ln -s /tmp /var/www/tmp
 
