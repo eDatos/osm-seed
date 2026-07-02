@@ -52,6 +52,10 @@ services:
       CAS_ROLE_ADMIN: "${CAS_ROLE_ADMIN:-ADMINISTRADOR}"
       CAS_ROLE_OSMCHA: "${CAS_ROLE_OSMCHA:-TECNICO_DIFUSION}"
       CAS_ROLE_MAPPER: "${CAS_ROLE_MAPPER:-TECNICO_PRODUCCION}"
+      # EDATOS-5806: default map view fed to start.sh -> settings.local.yml -> OSM.defaultLocation.
+      DEFAULT_MAP_LAT: "${DEFAULT_MAP_LAT:-}"
+      DEFAULT_MAP_LON: "${DEFAULT_MAP_LON:-}"
+      DEFAULT_MAP_ZOOM: "${DEFAULT_MAP_ZOOM:-}"
 
   # EDATOS-5784: CGImap (C++) speeds up heavy reads (/api/0.6/map). The web (Apache) fcgi-proxies to
   # it via CGIMAP_URL:CGIMAP_PORT. No host port (internal network only) -> no collision

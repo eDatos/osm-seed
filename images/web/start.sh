@@ -60,6 +60,18 @@ EOF
     ;;
   esac
 
+  #### EDATOS-5806: default map view for the region. Rendered into settings.local.yml from deploy.env
+  #### (DEFAULT_MAP_*); consumed at request time by application_data -> OSM.defaultLocation (osm.js.erb
+  #### fallback). If unset, OSM keeps the upstream default view (London).
+  if [ -n "$DEFAULT_MAP_LAT" ] && [ -n "$DEFAULT_MAP_LON" ] && [ -n "$DEFAULT_MAP_ZOOM" ]; then
+    cat <<EOF >> "$workdir/config/settings.local.yml"
+default_map_lat: ${DEFAULT_MAP_LAT}
+default_map_lon: ${DEFAULT_MAP_LON}
+default_map_zoom: ${DEFAULT_MAP_ZOOM}
+EOF
+    echo "[start.sh] Default map view set (lat=${DEFAULT_MAP_LAT}, lon=${DEFAULT_MAP_LON}, zoom=${DEFAULT_MAP_ZOOM})."
+  fi
+
   #### Setting up server_url and server_protocol
   SERVER_URL_CLEAN=$(echo "$SERVER_URL" | sed 's|/$||')
   sed -i -e 's/^server_protocol: ".*"/server_protocol: "'$SERVER_PROTOCOL'"/g' $workdir/config/settings.yml
