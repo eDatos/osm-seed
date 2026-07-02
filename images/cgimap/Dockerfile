@@ -14,7 +14,7 @@ RUN apt-get update -qq && \
 
 WORKDIR /app
 
-# openstreetmap-cgimap source from OUR fork: the build context IS the local submodule clone
+# EDATOS-5784: openstreetmap-cgimap source from OUR fork: the build context IS the local submodule clone
 # (repos/openstreetmap-cgimap, see compose/override.local.yml), same approach as
 # openstreetmap-website/osmcha-django/osmcha-frontend/osmx-adiff-builder. The submodule's own
 # .dockerignore keeps out .git and local build/ artifacts. That clone needs core.autocrlf=false
@@ -44,7 +44,7 @@ RUN groupadd -g 61000 cgimap && \
 
 EXPOSE 8000
 
-# osm-seed-local scripts (start.sh, liveness.sh), from the "osmseed" additional context.
+# EDATOS-5784: osm-seed-local scripts (start.sh, liveness.sh), from the "osmseed" additional context.
 COPY --from=osmseed ./*.sh .
 
 CMD ["/start.sh"]

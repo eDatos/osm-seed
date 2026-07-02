@@ -1,4 +1,4 @@
-# Local override for Custom-OSM (ARTE Consultores)
+# EDATOS-5784: local override (ARTE Consultores)
 # Adapts the osm-seed deployment to the local environment WITHOUT modifying any upstream file.
 #
 # Main reason: the project folder lives on a network/mapped drive (W:/"entorno de
@@ -11,10 +11,10 @@
 #   docker compose -f compose/web.yml -f compose/override.local.yml up -d --build
 
 services:
-  # NOTE: the osmseed-web:v1 image includes a fix in start.sh (removes Apache PID files on startup)
+  # EDATOS-5784: the osmseed-web:v1 image includes a fix in start.sh (removes Apache PID files on startup)
   # to avoid the "httpd already running" restart loop after suspending/resuming the machine.
   db:
-    # wal_level=logical is a prerequisite for osmdbt (minutely replication). The osm-logical plugin
+    # EDATOS-5784: wal_level=logical is a prerequisite for osmdbt (minutely replication). The osm-logical plugin
     # already ships in the image; the postgres user (superuser) already has the REPLICATION attribute.
     command:
       - "postgres"
@@ -26,18 +26,18 @@ services:
       - "max_wal_senders=10"
     volumes:
       - osm-db-data:/var/lib/postgresql/data
-    # Local-only DB port for SQL clients (DBeaver/psql). Bound to 127.0.0.1 so it is reachable only
+    # EDATOS-5806: local-only DB port for SQL clients (DBeaver/psql). Bound to 127.0.0.1 so it is reachable only
     # from this host, never the network. The base web.yml leaves the port commented out (no ports
     # key), so this just ADDS the mapping (no !override needed). Parameterized from deploy.env.
     ports:
       - "127.0.0.1:${OSM_DB_PORT:-55432}:5432"
 
-  # Web host port parameterized by environment. The base web.yml hardcodes 80:80; with
+  # EDATOS-5784: web host port parameterized by environment. The base web.yml hardcodes 80:80; with
   # !override we replace the ports list WITHOUT touching the upstream file.
   web:
     ports: !override
       - "${WEB_PORT:-80}:80"
-    # CAS / OIDC (EDATOS-5806): injected from deploy.env via compose interpolation (up.sh exports the
+    # EDATOS-5806: CAS / OIDC injected from deploy.env via compose interpolation (up.sh exports the
     # deploy.env values, so ${OSM_PUBLIC_URL} inside CAS_OIDC_REDIRECT_URI is already expanded here).
     # start.sh renders these into config/settings.local.yml; if CAS_OIDC_ISSUER is empty, CAS is off
     # and the OSM keeps password login. These add to the web env_file (.env.web/.env.db).
@@ -53,13 +53,13 @@ services:
       CAS_ROLE_OSMCHA: "${CAS_ROLE_OSMCHA:-TECNICO_DIFUSION}"
       CAS_ROLE_MAPPER: "${CAS_ROLE_MAPPER:-TECNICO_PRODUCCION}"
 
-  # CGImap (C++): speeds up heavy reads (/api/0.6/map). The web (Apache) fcgi-proxies to
+  # EDATOS-5784: CGImap (C++) speeds up heavy reads (/api/0.6/map). The web (Apache) fcgi-proxies to
   # it via CGIMAP_URL:CGIMAP_PORT. No host port (internal network only) -> no collision
   # with web's :80. Storage on a named volume (network drive).
   cgimap:
     image: osmseed-cgimap:v1
     build:
-      # Build context = the openstreetmap-cgimap submodule's own working tree (see CLAUDE.md,
+      # EDATOS-5784: build context = the openstreetmap-cgimap submodule's own working tree (see CLAUDE.md,
       # "Building images from the local clones"). The Dockerfile itself stays in osm-seed, so it
       # is referenced from outside that context. The osm-seed-local scripts (start.sh, liveness.sh)
       # are NOT in that context, so they are pulled from the named "osmseed" additional context
@@ -76,7 +76,7 @@ services:
       - db
     restart: always
 
-  # Changeset replication feed for OSMCha:
+  # EDATOS-5784: changeset replication feed for OSMCha:
   # produces replication/changesets (state.yaml + NNN/NNN/NNN.osm.gz) by reading the apidb.
   changeset-replication:
     build:
@@ -90,7 +90,7 @@ services:
       - db
     restart: always
 
-  # Serves the feed over HTTP so OSMCha can consume it via OSM_PLANET_BASE_URL
+  # EDATOS-5784: serves the feed over HTTP so OSMCha can consume it via OSM_PLANET_BASE_URL
   # (http://host.docker.internal:8082/).
   replication-web:
     image: nginx:alpine
@@ -102,7 +102,7 @@ services:
       - changeset-replication
     restart: always
 
-  # Minutely DATA replication (osmdbt): produces state.txt (sequenceNumber=) + NNN/NNN/NNN.osc.gz
+  # EDATOS-5784: minutely DATA replication (osmdbt) produces state.txt (sequenceNumber=) + NNN/NNN/NNN.osc.gz
   # by reading PostgreSQL logical replication. Creates the 'osm_repl' slot itself. No S3 (local).
   replication-job:
     build:
@@ -121,7 +121,7 @@ services:
       - db
     restart: always
 
-  # Serves the minutely feed over HTTP for osm-cli (http://minute-web/ internal; :8084 host)
+  # EDATOS-5784: serves the minutely feed over HTTP for osm-cli (http://minute-web/ internal; :8084 host)
   minute-web:
     image: nginx:alpine
     volumes:
@@ -132,7 +132,7 @@ services:
       - replication-job
     restart: always
 
-  # Augmented-diff generator (osmx-adiff-builder): consumes the minutely feed (minute-web),
+  # EDATOS-5784: augmented-diff generator (osmx-adiff-builder) consumes the minutely feed (minute-web),
   # generates per-changeset split-adiffs with osmx-rs, merges them and writes to bucket-data/changesets.
   adiff-builder:
     build:
@@ -149,7 +149,7 @@ services:
       - minute-web
     restart: always
 
-  # Serves the .adiff files (gzip) on :8083 (= OSMCHA_ADIFF_SERVICE_URL). Configured with Content-Encoding+CORS.
+  # EDATOS-5784: serves the .adiff files (gzip) on :8083 (= OSMCHA_ADIFF_SERVICE_URL). Configured with Content-Encoding+CORS.
   adiff-web:
     build:
       context: ../../osmx-adiff-builder

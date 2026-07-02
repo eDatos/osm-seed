@@ -39,5 +39,5 @@ images/changeset-replication-job/config.yaml
 values_copy.yaml
 images/tiler-server/tegola-cache/
 .vscode/
-# Custom-OSM (ISTAC): local .dev.* env files (workaround with data -> not versioned)
+# EDATOS-5784: local .dev.* env files (workaround with data -> not versioned)
 envs/.dev.*

@@ -26,7 +26,7 @@ RUN apt-get update && \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 
-# openstreetmap-website source from OUR fork: the build context IS the local submodule clone
+# EDATOS-5784: openstreetmap-website source from OUR fork: the build context IS the local submodule clone
 # (repos/openstreetmap-website, see compose/web.yml), so this always builds whatever is currently
 # checked out there -- same approach as osmcha-django/osmcha-frontend/osmx-adiff-builder. The
 # submodule's own .dockerignore keeps out .git, node_modules, log/tmp.
@@ -67,7 +67,7 @@ RUN SECRET_KEY_BASE_DUMMY=1  \
     bundle exec i18n export && \
     bundle exec rails assets:precompile
 
-# Apply patches for OSM (osm-seed-local, from the "osmseed" additional context)
+# EDATOS-5784: apply patches for OSM (osm-seed-local, from the "osmseed" additional context)
 COPY --from=osmseed patches/ /$workdir/
 RUN patch /$workdir/config/initializers/doorkeeper.rb /$workdir/config/initializers/doorkeeper.rb.patch
 
@@ -135,7 +135,7 @@ RUN BUILD_DEPS=" \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 
-# Apache configuration (osm-seed-local, from the "osmseed" additional context)
+# EDATOS-5784: Apache configuration (osm-seed-local, from the "osmseed" additional context)
 COPY --from=osmseed config/production.conf /etc/apache2/sites-available/production.conf
 
 RUN passenger-install-apache2-module --snippet > /etc/apache2/mods-available/passenger.load && \
@@ -155,7 +155,7 @@ WORKDIR $workdir
 COPY --chown=www-data:www-data --from=builder /var/www /$workdir
 COPY --from=builder /usr/local/bundle /usr/local/bundle
 
-# osm-seed-local files (customized settings.yml + entrypoint), from the "osmseed" context.
+# EDATOS-5784: osm-seed-local files (customized settings.yml + entrypoint), from the "osmseed" context.
 COPY --from=osmseed config/settings.yml $workdir/config/
 COPY --from=osmseed start.sh liveness.sh $workdir/
 

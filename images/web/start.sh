@@ -38,7 +38,7 @@ EOF
   #### Initializing an empty $workdir/config/settings.local.yml file, typically used for development settings
   echo "" > $workdir/config/settings.local.yml
 
-  #### CAS / OIDC (Custom-OSM, EDATOS-5806): render the CAS connection settings into
+  #### EDATOS-5806: render the CAS / OIDC connection settings into
   #### settings.local.yml from the CAS_* env vars. The OSM website registers the OpenID Connect
   #### provider only when cas_oidc_issuer is present, so leaving CAS_OIDC_ISSUER empty keeps the
   #### default (password) login. A nested YAML hash is far easier here than env -> config-gem.
@@ -230,7 +230,7 @@ setup_production() {
   log_and_tail /var/log/apache2/access.log
 
   echo "Starting Apache server..."
-  # Clean up stale PID files: after a hot restart (e.g. suspending/resuming the machine)
+  # EDATOS-5784: clean up stale PID files after a hot restart (e.g. suspending/resuming the machine)
   # the container restarts keeping its FS and apachectl aborts with "httpd already running",
   # leaving the container in a restart loop. Removing them before starting avoids this.
   rm -f /var/run/apache2/apache2.pid /var/run/apache2/*.pid
