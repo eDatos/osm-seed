@@ -72,6 +72,16 @@ EOF
     echo "[start.sh] Default map view set (lat=${DEFAULT_MAP_LAT}, lon=${DEFAULT_MAP_LON}, zoom=${DEFAULT_MAP_ZOOM})."
   fi
 
+  #### EDATOS-5829: external eDatos navbar (MetamacNavBar). Base URL rendered into settings.local.yml
+  #### from deploy.env (EDATOS_NAVBAR_URL); read at request time by the layouts/_edatos_navbar partial
+  #### (Settings.edatos_navbar_url) and by the CSP initializer. Empty keeps the navbar off.
+  if [ -n "$EDATOS_NAVBAR_URL" ]; then
+    cat <<EOF >> "$workdir/config/settings.local.yml"
+edatos_navbar_url: "${EDATOS_NAVBAR_URL}"
+EOF
+    echo "[start.sh] eDatos navbar configured (url: ${EDATOS_NAVBAR_URL})."
+  fi
+
   #### Setting up server_url and server_protocol
   SERVER_URL_CLEAN=$(echo "$SERVER_URL" | sed 's|/$||')
   sed -i -e 's/^server_protocol: ".*"/server_protocol: "'$SERVER_PROTOCOL'"/g' $workdir/config/settings.yml
