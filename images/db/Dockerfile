@@ -29,6 +29,15 @@ RUN git clone https://github.com/openstreetmap/osmdbt.git /tmp/osmdbt && \
 
 FROM postgres:17
 
+# EDATOS-5774: install PostGIS. The openstreetmap-website code ships an `enable_extension("postgis")`
+# migration (upstream adopted PostGIS), so the apidb image must provide the extension; otherwise
+# `db:migrate` aborts on that migration — in development Rails then 500s on pending migrations, and in
+# production the 4 later migrations are silently left unapplied. PGDG apt is preconfigured in the
+# official postgres:17 image, so the package is just an apt install away.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    postgresql-17-postgis-3 \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=builder /tmp/osmdbt/postgresql-plugin/build/osm-logical.so /usr/lib/postgresql/17/lib/osm-logical.so
 
 RUN ln -s /usr/lib/postgresql/17/lib/osm-logical.so /usr/lib/postgresql/17/lib/osm_logical.so

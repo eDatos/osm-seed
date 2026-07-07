@@ -261,15 +261,70 @@ setup_production() {
 }
 
 setup_development() {
-  restore_db
-  cp "$workdir/config/example.storage.yml" "$workdir/config/storage.yml"
-  cp /tmp/settings.yml "$workdir/config/settings.yml"
+  # EDATOS-5774: hot-reload development mode for the custom-osm stack (triggered by ENVIRONMENT=development,
+  # set in compose/override.dev.yml via `up.sh --dev`). It reuses the SAME setup_env_vars() as production
+  # (CAS/OIDC, server_url, iD OAuth, memcache, mailer, Nominatim/Overpass, credentials, doorkeeper key),
+  # so the app behaves like production; only the serving process changes (rails server instead of
+  # Apache/Passenger) and app/views + app/assets/stylesheets are bind-mounted from the host for live edits.
+  export RAILS_ENV=development
   setup_env_vars
-  bundle exec bin/yarn install
-  bundle exec rails db:migrate --trace
+
+  # EDATOS-5774: setup_env_vars writes only the production: section in database.yml; add a development:
+  # section pointing at the SAME apidb (same credentials) so `rails server -e development` connects.
+  cat <<EOF >> "$workdir/config/database.yml"
+development:
+  adapter: postgresql
+  host: ${POSTGRES_HOST}
+  database: ${POSTGRES_DB}
+  username: ${POSTGRES_USER}
+  password: ${POSTGRES_PASSWORD}
+  encoding: utf8
+EOF
+
+  # EDATOS-5774: Rails 8 host authorization blocks non-local Host headers in development (e.g. OSMCha
+  # reaching the OSM at host.docker.internal). Clear config.hosts so the dev server accepts them.
+  # Written into the image's config/ (NOT the bind-mounted app/), regenerated on every start.
+  cat <<'EOF' > "$workdir/config/initializers/zzz_edatos_dev_hosts.rb"
+# EDATOS-5774: local development tweaks for custom-osm dev mode. Upstream-safe: this file only exists
+# at runtime inside the container; it is not part of the openstreetmap-website tree.
+if Rails.env.development?
+  # Accept any Host header (Rails 8 host authorization) so OSMCha can reach the OSM at host.docker.internal.
+  Rails.application.config.hosts.clear
+
+  # Make sprockets-rails resolve asset URLs through the LIVE environment only, NOT the build's frozen
+  # manifest. Its default resolve_assets_with is [:manifest, :environment], so the helper returns the
+  # precompiled (digested, baked) path first and edits under app/assets never show up — even though the
+  # live environment compiles the bind-mounted source correctly. Forcing [:environment] makes the helper
+  # compute the digest from the current source and compile on demand. Set inside after_initialize + the
+  # action_view load hook so it runs AFTER sprockets-rails has set its own value (else it's overwritten)
+  # and on ActionView::Base, which actually carries the attribute.
+  Rails.application.config.after_initialize do
+    ActiveSupport.on_load(:action_view) do
+      self.resolve_assets_with = [:environment] if respond_to?(:resolve_assets_with=)
+    end
+  end
+end
+EOF
+
+  echo "Waiting for PostgreSQL to be ready..."
+  until pg_isready -h "$POSTGRES_HOST" -p 5432; do
+    sleep 2
+  done
+
+  echo "Running database migrations (development)..."
+  bundle exec rails db:migrate
+
   setup_admin
-  bundle exec rake jobs:work &
-  rails server --log-to-stdout
+
+  # EDATOS-5774: remove a stale rails server PID before starting (tmp -> /tmp symlink survives a
+  # container restart), otherwise `rails server` finds it and exits with "A server is already running".
+  rm -f "$workdir/tmp/pids/server.pid"
+
+  # EDATOS-5774: background jobs (mail, etc.) as in production, then the dev server in foreground on :80
+  # so the override.local.yml port mapping (WEB_PORT:80) keeps working unchanged. Logs go to stdout.
+  start_background_jobs &
+  echo "Starting Rails development server (hot-reload) on :80 ..."
+  exec bundle exec rails server -e development -b 0.0.0.0 -p 80
 }
 
 ####################### Setting up Development or Production mode #######################
