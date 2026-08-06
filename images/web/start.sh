@@ -82,6 +82,16 @@ EOF
     echo "[start.sh] eDatos navbar configured (url: ${EDATOS_NAVBAR_URL})."
   fi
 
+  #### EDATOS-5774: corporate "Alisios" theme toggle. Rendered into settings.local.yml from deploy.env
+  #### (ALISIOS_THEME); read at request time by layouts/_head.html.erb (Settings.alisios_theme) to link
+  #### the alisios stylesheet. The CSS itself is baked at image build; this only gates whether it loads.
+  if [ "$ALISIOS_THEME" = "true" ] || [ "$ALISIOS_THEME" = "1" ]; then
+    cat <<EOF >> "$workdir/config/settings.local.yml"
+alisios_theme: true
+EOF
+    echo "[start.sh] Alisios corporate theme enabled."
+  fi
+
   #### Setting up server_url and server_protocol
   SERVER_URL_CLEAN=$(echo "$SERVER_URL" | sed 's|/$||')
   sed -i -e 's/^server_protocol: ".*"/server_protocol: "'$SERVER_PROTOCOL'"/g' $workdir/config/settings.yml

@@ -60,6 +60,10 @@ services:
       # settings.local.yml (edatos_navbar_url); the _edatos_navbar partial and the CSP initializer read
       # it at request time. Empty disables the navbar. From deploy.env.
       EDATOS_NAVBAR_URL: "${EDATOS_NAVBAR_URL:-}"
+      # EDATOS-5774: corporate Alisios theme toggle. start.sh renders it into settings.local.yml
+      # (alisios_theme); _head.html.erb reads Settings.alisios_theme to link alisios.scss. Empty/false
+      # disables it. Does NOT touch the MetamacNavBar. From deploy.env.
+      ALISIOS_THEME: "${ALISIOS_THEME:-}"
 
   # EDATOS-5784: CGImap (C++) speeds up heavy reads (/api/0.6/map). The web (Apache) fcgi-proxies to
   # it via CGIMAP_URL:CGIMAP_PORT. No host port (internal network only) -> no collision
