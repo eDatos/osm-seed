@@ -39,8 +39,5 @@ images/changeset-replication-job/config.yaml
 values_copy.yaml
 images/tiler-server/tegola-cache/
 .vscode/
-# Custom-OSM (ISTAC): local source tarballs (regenerate with compose/build-local-src.sh)
-# and local .dev.* env files (workaround with data -> not versioned)
-images/web/website-src.tar
-images/cgimap/cgimap-src.tar
+# EDATOS-5784: local .dev.* env files (workaround with data -> not versioned)
 envs/.dev.*

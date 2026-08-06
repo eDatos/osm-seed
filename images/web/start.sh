@@ -38,6 +38,40 @@ EOF
   #### Initializing an empty $workdir/config/settings.local.yml file, typically used for development settings
   echo "" > $workdir/config/settings.local.yml
 
+  #### EDATOS-5806: render the CAS / OIDC connection settings into
+  #### settings.local.yml from the CAS_* env vars. The OSM website registers the OpenID Connect
+  #### provider only when cas_oidc_issuer is present, so leaving CAS_OIDC_ISSUER empty keeps the
+  #### default (password) login. A nested YAML hash is far easier here than env -> config-gem.
+  case "$CAS_OIDC_ISSUER" in http://*|https://*)
+    CAS_SCOPE_YAML="[$(echo "${CAS_OIDC_SCOPE:-openid,profile,groups}" | sed 's/[[:space:]]//g; s/,/", "/g; s/^/"/; s/$/"/')]"
+    cat <<EOF >> "$workdir/config/settings.local.yml"
+cas_oidc_issuer: "${CAS_OIDC_ISSUER}"
+cas_oidc_client_id: "${CAS_OIDC_CLIENT_ID}"
+cas_oidc_client_secret: "${CAS_OIDC_CLIENT_SECRET}"
+cas_oidc_redirect_uri: "${CAS_OIDC_REDIRECT_URI}"
+cas_oidc_scope: ${CAS_SCOPE_YAML}
+cas_app_code: "${CAS_APP_CODE:-CAPTURA_GEO}"
+cas_acl_claim: "${CAS_ACL_CLAIM:-acl}"
+cas_role_admin: "${CAS_ROLE_ADMIN:-ADMINISTRADOR}"
+cas_role_osmcha: "${CAS_ROLE_OSMCHA:-TECNICO_DIFUSION}"
+cas_role_mapper: "${CAS_ROLE_MAPPER:-TECNICO_PRODUCCION}"
+EOF
+    echo "[start.sh] CAS/OIDC provider configured (issuer: ${CAS_OIDC_ISSUER})."
+    ;;
+  esac
+
+  #### EDATOS-5806: default map view for the region. Rendered into settings.local.yml from deploy.env
+  #### (DEFAULT_MAP_*); consumed at request time by application_data -> OSM.defaultLocation (osm.js.erb
+  #### fallback). If unset, OSM keeps the upstream default view (London).
+  if [ -n "$DEFAULT_MAP_LAT" ] && [ -n "$DEFAULT_MAP_LON" ] && [ -n "$DEFAULT_MAP_ZOOM" ]; then
+    cat <<EOF >> "$workdir/config/settings.local.yml"
+default_map_lat: ${DEFAULT_MAP_LAT}
+default_map_lon: ${DEFAULT_MAP_LON}
+default_map_zoom: ${DEFAULT_MAP_ZOOM}
+EOF
+    echo "[start.sh] Default map view set (lat=${DEFAULT_MAP_LAT}, lon=${DEFAULT_MAP_LON}, zoom=${DEFAULT_MAP_ZOOM})."
+  fi
+
   #### Setting up server_url and server_protocol
   SERVER_URL_CLEAN=$(echo "$SERVER_URL" | sed 's|/$||')
   sed -i -e 's/^server_protocol: ".*"/server_protocol: "'$SERVER_PROTOCOL'"/g' $workdir/config/settings.yml
@@ -208,7 +242,7 @@ setup_production() {
   log_and_tail /var/log/apache2/access.log
 
   echo "Starting Apache server..."
-  # Clean up stale PID files: after a hot restart (e.g. suspending/resuming the machine)
+  # EDATOS-5784: clean up stale PID files after a hot restart (e.g. suspending/resuming the machine)
   # the container restarts keeping its FS and apachectl aborts with "httpd already running",
   # leaving the container in a restart loop. Removing them before starting avoids this.
   rm -f /var/run/apache2/apache2.pid /var/run/apache2/*.pid
