@@ -84,6 +84,9 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PATH="$PATH:$GEM_HOME/bin"
 
 # Install base dependencies for Passenger gem compilation and runtime
+# EDATOS-5774: git is also installed here — in RAILS_ENV=development (up.sh --dev) Rails loads the
+# :development gem group, and overcommit/danger run `git` at load time; the builder stage had git but
+# this runtime stage did not, which crashed `rails server` in the dev container (restart loop).
 RUN BUILD_DEPS=" \
     build-essential \
     apache2-dev \
@@ -113,6 +116,7 @@ RUN BUILD_DEPS=" \
     curl \
     libvips \
     nodejs \
+    git \
     \
     && npm install -g svgo \
     \
