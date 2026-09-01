@@ -49,6 +49,7 @@ cas_oidc_issuer: "${CAS_OIDC_ISSUER}"
 cas_oidc_client_id: "${CAS_OIDC_CLIENT_ID}"
 cas_oidc_client_secret: "${CAS_OIDC_CLIENT_SECRET}"
 cas_oidc_redirect_uri: "${CAS_OIDC_REDIRECT_URI}"
+cas_service_logout_url: "${CAS_SERVICE_LOGOUT_URL}"
 cas_oidc_scope: ${CAS_SCOPE_YAML}
 cas_app_code: "${CAS_APP_CODE:-CAPTURA_GEO}"
 cas_acl_claim: "${CAS_ACL_CLAIM:-acl}"
