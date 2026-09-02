@@ -112,18 +112,6 @@ services:
       - db
     restart: always
 
-  # EDATOS-5784: serves the feed over HTTP so OSMCha can consume it via OSM_PLANET_BASE_URL
-  # (http://host.docker.internal:8082/).
-  replication-web:
-    image: nginx:alpine
-    volumes:
-      - changeset-data:/usr/share/nginx/html:ro
-    ports:
-      - "${FEED_PORT:-8082}:80"
-    depends_on:
-      - changeset-replication
-    restart: always
-
   # EDATOS-5784: minutely DATA replication (osmdbt) produces state.txt (sequenceNumber=) + NNN/NNN/NNN.osc.gz
   # by reading PostgreSQL logical replication. Creates the 'osm_repl' slot itself. No S3 (local).
   replication-job:
@@ -143,18 +131,7 @@ services:
       - db
     restart: always
 
-  # EDATOS-5784: serves the minutely feed over HTTP for osm-cli (http://minute-web/ internal; :8084 host)
-  minute-web:
-    image: nginx:alpine
-    volumes:
-      - minute-data:/usr/share/nginx/html:ro
-    ports:
-      - "${MINUTE_PORT:-8084}:80"
-    depends_on:
-      - replication-job
-    restart: always
-
-  # EDATOS-5784: augmented-diff generator (osmx-adiff-builder) consumes the minutely feed (minute-web),
+  # EDATOS-5784: augmented-diff generator (osmx-adiff-builder) consumes the minutely feed (feeds-web:8084),
   # generates per-changeset split-adiffs with osmx-rs, merges them and writes to bucket-data/changesets.
   adiff-builder:
     build:
@@ -163,25 +140,32 @@ services:
     environment:
       OSMX_DB: "/mnt/osmx/planet.osmx"
       STAGE_DIR: "/mnt/osmcha"
-      REPLICATION_URL: "http://minute-web"
+      # EDATOS-5926: reads the minutely feed from the consolidated feeds-web (was the minute-web nginx).
+      REPLICATION_URL: "http://feeds-web:8084"
     volumes:
       - osmx-data:/mnt/osmx
       - osmcha-stage:/mnt/osmcha
     depends_on:
-      - minute-web
+      - feeds-web
     restart: always
 
-  # EDATOS-5784: serves the .adiff files (gzip) on :8083 (= OSMCHA_ADIFF_SERVICE_URL). Configured with Content-Encoding+CORS.
-  adiff-web:
+  # EDATOS-5926: one nginx replaces replication-web/minute-web/adiff-web, serving the three feeds on their
+  # original host ports/paths (no consumer URL changes). See CLAUDE.md, "The augmented-diff pipeline".
+  feeds-web:
     build:
-      context: ../../osmx-adiff-builder
-      dockerfile: Dockerfile.nginx
+      context: ../images/feeds-web
+      dockerfile: Dockerfile
     volumes:
-      - osmcha-stage:/srv:ro
+      - changeset-data:/srv/changesets:ro
+      - minute-data:/srv/minute:ro
+      - osmcha-stage:/srv/adiff:ro
     ports:
-      - "${ADIFF_PORT:-8083}:80"
+      - "${FEED_PORT:-8082}:8082"
+      - "${ADIFF_PORT:-8083}:8083"
+      - "${MINUTE_PORT:-8084}:8084"
     depends_on:
-      - adiff-builder
+      - changeset-replication
+      - replication-job
     restart: always
 
 volumes:
