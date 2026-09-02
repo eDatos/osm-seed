@@ -24,6 +24,10 @@ services:
       - "max_replication_slots=10"
       - "-c"
       - "max_wal_senders=10"
+      # EDATOS-5926: PostgreSQL 17 gates logical-decoding output plugins behind the output_plugin_libraries
+      # allowlist (default pgoutput,test_decoding); osm-logical must be added or osmdbt stalls the adiff pipeline.
+      - "-c"
+      - "output_plugin_libraries=pgoutput,test_decoding,osm-logical"
     volumes:
       - osm-db-data:/var/lib/postgresql/data
     # EDATOS-5806: local-only DB port for SQL clients (DBeaver/psql). Bound to 127.0.0.1 so it is reachable only

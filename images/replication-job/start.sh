@@ -436,6 +436,9 @@ function execute_replication_cycle() {
     # Clean up any existing lock files
     find "$workingDirectory" -name "replicate.lock" -delete
     find "$runDirectory" -name "*.lock" -delete
+    # EDATOS-5926: osmdbt leaves a stale *.pid lock if SIGKILLed (rebuild / machine suspend); the *.lock
+    # cleanup above misses it, wedging every cycle until removed by hand. Cycles never overlap, so this is safe.
+    rm -f "${runDirectory}"/osmdbt*.pid
     
     # Step 1: Catch up old log files (if there are complete log files left over from a crash)
     echo "$(date +%F_%H:%M:%S): Step 1: Running osmdbt-catchup (processing old log files if any)..."
