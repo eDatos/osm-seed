@@ -111,6 +111,13 @@ services:
       dockerfile: Dockerfile
     env_file:
       - ../envs/.env.db
+    # EDATOS-5926: upstream's start.sh hardcodes its 60s loop, so the period is rewritten at start
+    # instead of editing the file. It pairs with the osmcha fetcher's — see CLAUDE.md, "Known gotchas".
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        sed -i "s/sleep 60s/sleep 25s/" /app/start.sh
+        exec bash /app/start.sh
     volumes:
       - changeset-data:/mnt/changesets
     depends_on:
