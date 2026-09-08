@@ -197,21 +197,15 @@ setup_admin() {
       echo "Creating user 'admin': Failure!"
     fi
 
-    bundle exec rails runner 'exit(nil == Oauth2Application.find_by(:name => "Local iD"))' # true converted to result code 0
-    if [ $? -eq 0 ]; then
-      echo "Registering default OAuth2 applications for user 'admin' ..."
+  fi
+}
 
-      sed -i -e 's/^id_application:/#id_application:/' $workdir/config/settings.yml
-      sed -i -e 's/^oauth_application:/#oauth_application:/' $workdir/config/settings.yml
-      sed -i -e 's/^oauth_key:/#oauth_key:/' $workdir/config/settings.yml
-
-      bundle exec rails oauth:register_apps["admin"]
-
-      cat $workdir/config/settings.local.yml
-    else
-      echo "OAuth2 default applications already exist. No new applications registered."
-    fi
-
+setup_oauth_apps() {
+  # EDATOS-5926: seed the built-in OAuth2 apps (iD, web, OSMCha) with the FIXED uid/secret from the
+  # common metadata; idempotent (find-or-create by uid). See lib/tasks/edatos_seed_oauth_apps.rake.
+  if [ "$ADMIN_MAIL" != "" ]; then
+    echo "Seeding OAuth2 applications (iD, web, OSMCha) ..."
+    bundle exec rails oauth:edatos_seed_apps
   fi
 }
 
@@ -262,6 +256,7 @@ setup_production() {
   time bundle exec rails db:migrate
 
   setup_admin
+  setup_oauth_apps
 
   if [ "$EXTERNAL_CGIMAP" == "false" ]; then
     echo "Running cgimap..."
@@ -338,6 +333,7 @@ EOF
   bundle exec rails db:migrate
 
   setup_admin
+  setup_oauth_apps
 
   # EDATOS-5774: remove a stale rails server PID before starting (tmp -> /tmp symlink survives a
   # container restart), otherwise `rails server` finds it and exits with "A server is already running".

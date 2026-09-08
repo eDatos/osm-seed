@@ -74,6 +74,11 @@ services:
       # settings.local.yml (edatos_theme_css_url); _head.html.erb links it before alisios.scss and the
       # CSP initializer whitelists its host. Required whenever ALISIOS_THEME is on. From deploy.env.
       EDATOS_THEME_CSS_URL: "${EDATOS_THEME_CSS_URL:-}"
+      # EDATOS-5926: OSMCha's OAuth2 client_id/secret + public URL, so start.sh (setup_oauth_apps) can
+      # (re)create the OSMCha OAuth2 application in the OSM. From deploy.env (common metadata).
+      OSMCHA_OAUTH_KEY: "${OSMCHA_OAUTH_KEY:-}"
+      OSMCHA_OAUTH_SECRET: "${OSMCHA_OAUTH_SECRET:-}"
+      OSMCHA_PUBLIC_URL: "${OSMCHA_PUBLIC_URL:-}"
 
   # EDATOS-5784: CGImap (C++) speeds up heavy reads (/api/0.6/map). The web (Apache) fcgi-proxies to
   # it via CGIMAP_URL:CGIMAP_PORT. No host port (internal network only) -> no collision
