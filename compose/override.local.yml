@@ -64,6 +64,11 @@ services:
       # (alisios_theme); _head.html.erb reads Settings.alisios_theme to link alisios.scss. Empty/false
       # disables it. Does NOT touch the MetamacNavBar. From deploy.env.
       ALISIOS_THEME: "${ALISIOS_THEME:-}"
+      # EDATOS-5831: URL of the eDatos design-system token sheet (the --edatos-* custom properties the
+      # Alisios theme derives every colour/font/spacing from). start.sh renders it into
+      # settings.local.yml (edatos_theme_css_url); _head.html.erb links it before alisios.scss and the
+      # CSP initializer whitelists its host. Required whenever ALISIOS_THEME is on. From deploy.env.
+      EDATOS_THEME_CSS_URL: "${EDATOS_THEME_CSS_URL:-}"
 
   # EDATOS-5784: CGImap (C++) speeds up heavy reads (/api/0.6/map). The web (Apache) fcgi-proxies to
   # it via CGIMAP_URL:CGIMAP_PORT. No host port (internal network only) -> no collision

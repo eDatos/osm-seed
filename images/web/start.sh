@@ -82,6 +82,18 @@ EOF
     echo "[start.sh] eDatos navbar configured (url: ${EDATOS_NAVBAR_URL})."
   fi
 
+  #### EDATOS-5831: eDatos design-system token sheet. URL rendered into settings.local.yml from
+  #### deploy.env (EDATOS_THEME_CSS_URL); linked by layouts/_head.html.erb before alisios.scss and
+  #### whitelisted by the CSP initializer. It publishes the --edatos-* custom properties (and the
+  #### Open Sans / Blogger Sans @font-face rules) that the Alisios theme derives all its values from,
+  #### so it is required whenever ALISIOS_THEME is on. Empty means the sheet is not linked.
+  if [ -n "$EDATOS_THEME_CSS_URL" ]; then
+    cat <<EOF >> "$workdir/config/settings.local.yml"
+edatos_theme_css_url: "${EDATOS_THEME_CSS_URL}"
+EOF
+    echo "[start.sh] eDatos design tokens configured (url: ${EDATOS_THEME_CSS_URL})."
+  fi
+
   #### EDATOS-5774: corporate "Alisios" theme toggle. Rendered into settings.local.yml from deploy.env
   #### (ALISIOS_THEME); read at request time by layouts/_head.html.erb (Settings.alisios_theme) to link
   #### the alisios stylesheet. The CSS itself is baked at image build; this only gates whether it loads.
