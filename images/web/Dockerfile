@@ -37,6 +37,11 @@ RUN gem install bundler && \
     yarn install && \
     bundle exec rake yarn:install
 
+# EDATOS-5926: the iD served at /edit is the `iD` submodule's, not npm's: replace the dist/ yarn just
+# installed, before assets:precompile. See CLAUDE.md, "Building images from the local clones".
+RUN rm -rf $workdir/node_modules/@openstreetmap/id/dist
+COPY --from=id . $workdir/node_modules/@openstreetmap/id/dist/
+
 # Dummy config for precompile
 RUN cp config/example.database.yml config/database.yml && \
     cp config/example.storage.yml config/storage.yml && \
