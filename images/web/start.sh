@@ -8,6 +8,7 @@ setup_env_vars() {
 production:
   adapter: postgresql
   host: ${POSTGRES_HOST}
+  port: ${POSTGRES_PORT:-5432}
   database: ${POSTGRES_DB}
   username: ${POSTGRES_USER}
   password: ${POSTGRES_PASSWORD}
@@ -240,12 +241,55 @@ log_and_tail() {
   fi
 }
 
+# EDATOS-5941: serve under OSM_BASE_PATH (empty = root), which must be the prefix the assets were
+# compiled for. CGImap gets the path without it. See CLAUDE.md, "Deployment (Swarm)".
+setup_base_path() {
+  local conf=/etc/apache2/edatos-base-path.conf prefix="${OSM_BASE_PATH:-}" re
+  rm -f "$conf"
+  if [ "$prefix" != "${EDATOS_ASSETS_BASE_PATH:-}" ]; then
+    echo "[start.sh] ERROR: OSM_BASE_PATH='$prefix' but the image's assets were compiled for '${EDATOS_ASSETS_BASE_PATH:-}' (build-arg RAILS_RELATIVE_URL_ROOT)." >&2
+    exit 1
+  fi
+  [ -n "$prefix" ] || return 0
+
+  export RAILS_RELATIVE_URL_ROOT="$prefix"
+  re="$(printf '%s' "$prefix" | sed 's/[][\.*^$()+?{}|]/\\&/g')"
+  cat > "$conf" <<EOF
+Alias ${prefix} /var/www/public
+<Location ${prefix}>
+    PassengerBaseURI ${prefix}
+    PassengerAppRoot /var/www
+</Location>
+ProxyFCGISetEnvIf "reqenv('REQUEST_URI') =~ m#^${re}(/.*)\$#" REQUEST_URI "\$1"
+RewriteCond %{ENV:EXTERNAL_CGIMAP} =disabled
+RewriteRule .? - [S=8]
+RewriteRule ^${re}(/api/0\.6/map(\.json|\.xml)?)\$ fcgi://\${CGIMAP_URL}:\${CGIMAP_PORT}\$1 [P]
+RewriteRule ^${re}(/api/0\.6/(node|way|relation|changeset)/[0-9]+(\.json|\.xml)?)\$ fcgi://\${CGIMAP_URL}:\${CGIMAP_PORT}\$1 [P]
+RewriteRule ^${re}(/api/0\.6/(node|way|relation)/[0-9]+/history(\.json|\.xml)?)\$ fcgi://\${CGIMAP_URL}:\${CGIMAP_PORT}\$1 [P]
+RewriteRule ^${re}(/api/0\.6/(node|way|relation)/[0-9]+/relations(\.json|\.xml)?)\$ fcgi://\${CGIMAP_URL}:\${CGIMAP_PORT}\$1 [P]
+RewriteRule ^${re}(/api/0\.6/node/[0-9]+/ways(\.json|\.xml)?)\$ fcgi://\${CGIMAP_URL}:\${CGIMAP_PORT}\$1 [P]
+RewriteRule ^${re}(/api/0\.6/(way|relation)/[0-9]+/full(\.json|\.xml)?)\$ fcgi://\${CGIMAP_URL}:\${CGIMAP_PORT}\$1 [P]
+RewriteRule ^${re}(/api/0\.6/(nodes|ways|relations)(\.json|\.xml)?)\$ fcgi://\${CGIMAP_URL}:\${CGIMAP_PORT}\$1 [P]
+RewriteRule ^${re}(/api/0\.6/changeset/[0-9]+/(upload|download)(\.json|\.xml)?)\$ fcgi://\${CGIMAP_URL}:\${CGIMAP_PORT}\$1 [P]
+EOF
+  echo "[start.sh] Serving under the path prefix ${prefix}."
+}
+
+# EDATOS-5941: an empty POSTGRES_HOST makes pg_isready probe the local socket forever, silently.
+wait_for_postgres_host() {
+  if [ -z "$POSTGRES_HOST" ]; then
+    echo "[start.sh] ERROR: POSTGRES_HOST is empty (no .env.db locally, or unresolved configuration in Swarm)." >&2
+    exit 1
+  fi
+}
 
 setup_production() {
   setup_env_vars
+  setup_base_path
 
+  wait_for_postgres_host
   echo "Waiting for PostgreSQL to be ready..."
-  until pg_isready -h "$POSTGRES_HOST" -p 5432; do
+  until pg_isready -h "$POSTGRES_HOST" -p "${POSTGRES_PORT:-5432}"; do
     sleep 2
   done
 
@@ -275,7 +319,10 @@ setup_production() {
   # leaving the container in a restart loop. Removing them before starting avoids this.
   rm -f /var/run/apache2/apache2.pid /var/run/apache2/*.pid
   start_background_jobs &
-  apachectl -k start -DFOREGROUND
+  # EDATOS-5941: the www. redirect of production.conf only applies on request (see that file).
+  local www_redirect=""
+  [ "$WWW_REDIRECT" = "true" ] && www_redirect="-DWWW_REDIRECT"
+  apachectl -k start -DFOREGROUND $www_redirect
 }
 
 setup_development() {
@@ -293,6 +340,7 @@ setup_development() {
 development:
   adapter: postgresql
   host: ${POSTGRES_HOST}
+  port: ${POSTGRES_PORT:-5432}
   database: ${POSTGRES_DB}
   username: ${POSTGRES_USER}
   password: ${POSTGRES_PASSWORD}
@@ -324,8 +372,9 @@ if Rails.env.development?
 end
 EOF
 
+  wait_for_postgres_host
   echo "Waiting for PostgreSQL to be ready..."
-  until pg_isready -h "$POSTGRES_HOST" -p 5432; do
+  until pg_isready -h "$POSTGRES_HOST" -p "${POSTGRES_PORT:-5432}"; do
     sleep 2
   done
 
