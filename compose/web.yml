@@ -30,6 +30,12 @@ services:
         # EDATOS-5926: iD's prebuilt bundle from OUR submodule clone, not the npm registry (see
         # CLAUDE.md, "Building images from the local clones"). Context is dist/ only, not the repo.
         - id=../../iD/dist
+        # EDATOS-5941: the meta-repo's common-metadata resolver, as two narrow contexts (not the repo root).
+        - edatoscfg=../../config
+        - edatoslib=../../edatos_config
+      # EDATOS-5941: path prefix baked into the assets; empty locally (root). From deploy.env.
+      args:
+        RAILS_RELATIVE_URL_ROOT: "${OSM_BASE_PATH:-}"
     ports:
     - '80:80'
     env_file:

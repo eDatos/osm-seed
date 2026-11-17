@@ -79,6 +79,8 @@ services:
       OSMCHA_OAUTH_KEY: "${OSMCHA_OAUTH_KEY:-}"
       OSMCHA_OAUTH_SECRET: "${OSMCHA_OAUTH_SECRET:-}"
       OSMCHA_PUBLIC_URL: "${OSMCHA_PUBLIC_URL:-}"
+      # EDATOS-5941: path prefix (path of OSM_PUBLIC_URL; empty = root). Must equal the build-arg in web.yml.
+      OSM_BASE_PATH: "${OSM_BASE_PATH:-}"
 
   # EDATOS-5784: CGImap (C++) speeds up heavy reads (/api/0.6/map). The web (Apache) fcgi-proxies to
   # it via CGIMAP_URL:CGIMAP_PORT. No host port (internal network only) -> no collision
@@ -95,6 +97,9 @@ services:
       dockerfile: ../osm-seed/images/cgimap/Dockerfile
       additional_contexts:
         - osmseed=../images/cgimap
+        # EDATOS-5941: common-metadata resolver (inert locally: no bootstrap file). See CLAUDE.md.
+        - edatoscfg=../../config
+        - edatoslib=../../edatos_config
     env_file:
       - ../envs/.env.db
     volumes:
@@ -109,6 +114,9 @@ services:
     build:
       context: ../images/changeset-replication-job
       dockerfile: Dockerfile
+      additional_contexts:
+        - edatoscfg=../../config
+        - edatoslib=../../edatos_config
     env_file:
       - ../envs/.env.db
     # EDATOS-5926: upstream's start.sh hardcodes its 60s loop, so the period is rewritten at start
@@ -130,6 +138,9 @@ services:
     build:
       context: ../images/replication-job
       dockerfile: Dockerfile
+      additional_contexts:
+        - edatoscfg=../../config
+        - edatoslib=../../edatos_config
     env_file:
       - ../envs/.env.db
     environment:
@@ -178,6 +189,24 @@ services:
     depends_on:
       - changeset-replication
       - replication-job
+    restart: always
+
+  # EDATOS-5941: one origin with the deployment prefixes (Traefik's routing in arte), to validate them
+  # locally. Only under the "prefix" profile (`up.sh <env> --prefix`); see README.md.
+  prefix-proxy:
+    profiles: ["prefix"]
+    build:
+      context: ../../etc/local-prefix-proxy
+    environment:
+      OSM_PREFIX: "${OSM_BASE_PATH:-}"
+      OSMCHA_PREFIX: "${OSMCHA_BASE_PATH:-}"
+      WEB_PORT: "${WEB_PORT:-80}"
+      OSMCHA_PORT: "${OSMCHA_PORT:-8000}"
+      ADIFF_PORT: "${ADIFF_PORT:-8083}"
+    ports:
+      - "${PREFIX_PROXY_PORT:-8090}:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: always
 
 volumes:

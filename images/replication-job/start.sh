@@ -89,7 +89,7 @@ function enable_osmdbt_replication() {
     
     # Check if replication is already enabled by checking for the slot
     export PGPASSWORD="${POSTGRES_PASSWORD}"
-    local exists=$(psql -h "${POSTGRES_HOST}" -p "${POSTGRES_PORT}" \
+    local exists=$(psql -h "${POSTGRES_HOST}" -p "${POSTGRES_PORT:-5432}" \
         -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -t -A -c \
         "SELECT count(*) FROM pg_replication_slots WHERE slot_name='$REPLICATION_SLOT';" 2>/dev/null | tr -d '[:space:]')
     
@@ -556,6 +556,11 @@ function main() {
     
     # Recover state from S3 or local storage
     recover_state_file
+
+    # EDATOS-5941: seed of the adiff pipeline in Swarm (locally it is bootstrap-adiff.sh). See CLAUDE.md.
+    if [ "${ADIFF_SEED:-false}" = "true" ] && ! /seed-adiff.sh; then
+        exit 1
+    fi
     
     # Initial cleanup
     cleanup_orphaned_files
