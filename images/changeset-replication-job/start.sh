@@ -7,7 +7,7 @@ CHANGESETS_REPLICATION_FOLDER="replication/changesets"
 
 # Creating config file
 echo "state_file: $workingDirectory/state.yaml
-db: host=$POSTGRES_HOST dbname=$POSTGRES_DB user=$POSTGRES_USER password=$POSTGRES_PASSWORD
+db: host=$POSTGRES_HOST port=${POSTGRES_PORT:-5432} dbname=$POSTGRES_DB user=$POSTGRES_USER password=$POSTGRES_PASSWORD
 data_dir: $workingDirectory/" >/config.yaml
 
 # Verify the existence of the state.yaml file across all cloud providers. If it's not found, create a new one.

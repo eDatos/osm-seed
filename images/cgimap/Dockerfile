@@ -35,7 +35,7 @@ FROM debian:bookworm-slim
 COPY --from=builder /app/build/*.deb /app_deb/
 
 RUN apt-get update -qq && \
-    apt install --no-install-recommends -y /app_deb/*.deb postgresql-client procps && \
+    apt install --no-install-recommends -y /app_deb/*.deb postgresql-client procps libfcgi-bin && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
@@ -46,5 +46,14 @@ EXPOSE 8000
 
 # EDATOS-5784: osm-seed-local scripts (start.sh, liveness.sh), from the "osmseed" additional context.
 COPY --from=osmseed ./*.sh .
+
+# EDATOS-5941: common-metadata resolver run by the entrypoint wrapper (inert without the Swarm bootstrap
+# file); libfcgi-bin above is for healthcheck.sh. See CLAUDE.md, "Deployment (Swarm)".
+RUN apt-get update -qq && apt-get install -y --no-install-recommends python3 python3-venv     && python3 -m venv /opt/edatos-config/venv     && /opt/edatos-config/venv/bin/pip install --no-cache-dir psycopg2-binary==2.9.10 cryptography==46.0.3     && apt-get clean && rm -rf /var/lib/apt/lists/*
+COPY --from=edatoscfg __init__.py deploy_env.py with-config.sh /opt/edatos-config/config/
+COPY --from=edatoslib *.py /opt/edatos-config/edatos_config/
+RUN sed -i 's/$//' /opt/edatos-config/config/with-config.sh /*.sh     && chmod 755 /opt/edatos-config/config/with-config.sh /*.sh
+ENV EDATOS_CONFIG_TARGET=cgimap
+ENTRYPOINT ["/opt/edatos-config/config/with-config.sh"]
 
 CMD ["/start.sh"]

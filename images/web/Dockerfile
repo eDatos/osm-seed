@@ -37,6 +37,11 @@ RUN gem install bundler && \
     yarn install && \
     bundle exec rake yarn:install
 
+# EDATOS-5926: the iD served at /edit is the `iD` submodule's, not npm's: replace the dist/ yarn just
+# installed, before assets:precompile. See CLAUDE.md, "Building images from the local clones".
+RUN rm -rf $workdir/node_modules/@openstreetmap/id/dist
+COPY --from=id . $workdir/node_modules/@openstreetmap/id/dist/
+
 # Dummy config for precompile
 RUN cp config/example.database.yml config/database.yml && \
     cp config/example.storage.yml config/storage.yml && \
@@ -62,6 +67,9 @@ RUN rm -f config/credentials.yml.enc && \
     creds.write(credentials.to_yaml); \
     puts 'Credentials configured correctly.'"
 
+# EDATOS-5941: deployment path prefix baked into the compiled assets (image-url(), osm.js.erb). Empty =
+# root; start.sh refuses to serve under any other prefix. See CLAUDE.md, "Deployment (Swarm)".
+ARG RAILS_RELATIVE_URL_ROOT=""
 # Precompiling assets for production without requiring secret RAILS_MASTER_KEY
 RUN SECRET_KEY_BASE_DUMMY=1  \
     bundle exec i18n export && \
@@ -169,5 +177,19 @@ RUN mkdir -p /var/www/log && \
     touch /var/www/log/production.log && \
     chown -R www-data:www-data /var/www/log /var/www/public && \
     chown -R www-data:www-data /var/www
+
+# EDATOS-5941: common-metadata resolver run by the entrypoint wrapper (inert without the Swarm bootstrap
+# file). Pins as in etc/edatos-config/Dockerfile; see CLAUDE.md, "Deployment (Swarm)".
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv \
+    && python3 -m venv /opt/edatos-config/venv \
+    && /opt/edatos-config/venv/bin/pip install --no-cache-dir psycopg2-binary==2.9.10 cryptography==46.0.3 \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
+COPY --from=edatoscfg __init__.py deploy_env.py with-config.sh /opt/edatos-config/config/
+COPY --from=edatoslib *.py /opt/edatos-config/edatos_config/
+RUN sed -i 's/\r$//' /opt/edatos-config/config/with-config.sh && chmod 755 /opt/edatos-config/config/with-config.sh
+ENV EDATOS_CONFIG_TARGET=web
+ARG RAILS_RELATIVE_URL_ROOT=""
+ENV EDATOS_ASSETS_BASE_PATH=$RAILS_RELATIVE_URL_ROOT
+ENTRYPOINT ["/opt/edatos-config/config/with-config.sh"]
 
 CMD ["./start.sh"]
