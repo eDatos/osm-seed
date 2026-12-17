@@ -16,9 +16,9 @@ fi
 
 if [ ! -f "$data_dir/state.txt" ]; then
   log "creating the initial state.txt (osmdbt-create-diff -s 1)"
-  /osmdbt/build/src/osmdbt-create-diff -c "$config" -s 1 || true
+  /osmdbt/build/src/osmdbt-create-diff -c "$config" -s 1
   if [ ! -f "$data_dir/state.txt" ]; then
-    log "empty apidb: initial state.txt at sequence 1"
+    log "no pending changes (empty apidb): initial state.txt at sequence 1"
     printf 'sequenceNumber=1\ntimestamp=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$data_dir/state.txt"
   fi
 fi
