@@ -1,0 +1,51 @@
+services:
+  ####################################################
+  # OSM API and Database section
+  ####################################################
+  db:
+    platform: linux/amd64
+    image: osmseed-db:v1
+    build:
+      context: ../images/db
+      dockerfile: Dockerfile
+    # ports:
+    # - '5432:5432'
+    volumes:
+    - ../data/db-data-pg14:/var/lib/postgresql/data
+    env_file:
+    - ../envs/.env.db
+    restart: always
+  web:
+    image: osmseed-web:v1
+    build:
+      # EDATOS-5784: build context = the openstreetmap-website submodule's own working tree (see CLAUDE.md,
+      # "Building images from the local clones"). The Dockerfile itself stays in osm-seed, so it
+      # is referenced from outside that context. The osm-seed-local build files (start.sh,
+      # liveness.sh, patches/, config/) are NOT in that context, so they are pulled from the named
+      # "osmseed" additional context (= osm-seed/images/web) via COPY --from=osmseed.
+      context: ../../openstreetmap-website
+      dockerfile: ../osm-seed/images/web/Dockerfile
+      additional_contexts:
+        - osmseed=../images/web
+        # EDATOS-5926: iD's prebuilt bundle from OUR submodule clone, not the npm registry (see
+        # CLAUDE.md, "Building images from the local clones"). Context is dist/ only, not the repo.
+        - id=../../iD/dist
+        # EDATOS-5941: the meta-repo's common-metadata resolver, as two narrow contexts (not the repo root).
+        - edatoscfg=../../config
+        - edatoslib=../../edatos_config
+      # EDATOS-5941: path prefix baked into the assets; empty locally (root). From deploy.env.
+      args:
+        RAILS_RELATIVE_URL_ROOT: "${OSM_BASE_PATH:-}"
+    ports:
+    - '80:80'
+    env_file:
+    - ../envs/.env.web
+    - ../envs/.env.db
+    depends_on:
+    - db
+    restart: always
+  memcache:
+    image: memcached:latest
+    ports:
+    - '11211:11211'
+    restart: always

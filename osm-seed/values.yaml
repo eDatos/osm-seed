@@ -1,0 +1,1576 @@
+# ====================================================================================================
+# ====================================================================================================
+# ==================================Global Configurations=============================================
+# ====================================================================================================
+# ====================================================================================================
+# The version of the image group in osm-seed, get it here: https://github.com/orgs/osm-seed/packages
+osmSeedVersion: develop-9302179
+environment: development
+# cloudProvider is provider where you are going to deploy osm-seed, it could be: aws, k3s
+cloudProvider: aws
+# ====================================================================================================
+# AWS: In case you are using the cloudProvider=aws set the below variables, We are assuming the nodes has a policies access to S3
+# ====================================================================================================
+AWS_S3_BUCKET: s3://osm-seed
+# ====================================================================================================
+# GCP: In case you are using the cloudProvider=gcp set the below variables, We are assuming the nodes has a policies to upload files to cloud storage
+# ====================================================================================================
+GCP_STORAGE_BUCKET: gs://osm-seed-test
+# ====================================================================================================
+# AZURE: In case you are using the cloudProvider=azure set the below variables
+# ====================================================================================================
+AZURE_STORAGE_ACCOUNT: osmseed
+AZURE_CONTAINER_NAME: osm-seed
+AZURE_STORAGE_CONNECTION_STRING: xyz..
+# ====================================================
+# AWS: Specify ARN for SSL certificate, currently assumes a single wildcard cert
+# ====================================================
+AWS_SSL_ARN: false
+# Specify serviceType.
+#
+# serviceType can be one of three values: 'NodePort', 'ClusterIP' or 'LoadBalancer'
+# Use `NodePort` for local testing on minikube.
+#
+# The recommended setting is `ClusterIP`, and then following the instructions to
+# point a DNS record to the cluster IP address. This will setup the ingress rules
+# for all services as subdomains and configure SSL using Lets Encrypt.
+#
+# If you specify `LoadBalancer` as the service type, if you also specify
+# an `AWS_SSL_ARN` that is a wildcart certificate, that will be configured
+# as the SSL certificate for your services. Else, you will need to configure
+# SSL separately.
+# serviceType: NodePort
+serviceType: ClusterIP
+createClusterIssuer: false
+## Ingress configuration
+## ingressClassNameType can be: alb, nlb, or "" (empty to disable ingress)
+ingressClassNameType: ""
+## ingressClassName can be: alb, nginx, nginx-nlb, or "" (empty to disable ingress)
+ingressClassName: ""
+alb:
+  certificateArn: ""
+  enableWaf:
+    enabled: false
+    wafAclArn: ""
+# Domain that is pointed to the clusterIP
+# You will need to create an A record like *.osmseed.example.com pointed to the ClusterIP
+# Then, the cluster configuration will setup services at their respective subdomains:
+# - web.osmseed.example.com
+# - overpass.osmseed.example.com
+# - nominatim.osmseed.example.com
+# - etc.
+domain: dev.osmseed.org
+# ====================================================================================================
+# Configuration for Lets Encrypt setup
+# ====================================================================================================
+
+# Admin Email address used when generating Lets Encrypt certificates.
+# You will be notified of expirations, etc. on this email address.
+adminEmail: admin@osmseed.org
+# ====================================================================================================
+# ====================================================================================================
+# ==================================Pods Configurations===============================================
+# ====================================================================================================
+# ====================================================================================================
+
+# ====================================================================================================
+# Variables for osm-seed database
+# ====================================================================================================
+db:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  priorityClass: "high-priority"
+  env:
+    POSTGRES_DB: openstreetmap
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: "1234"
+    ENVIRONMENT: "production"
+  persistenceDisk:
+    enabled: false
+    mountPath: /var/lib/postgresql/data
+    subPath: postgresql-db
+    # k3s (local-path dynamic / static hostPath)
+    localVolumeHostPath: /mnt/db-data
+    localVolumeSize: 10Gi
+    # AWS
+    AWS_ElasticBlockStore_volumeID: vol-06a278f66b15d4b3c
+    AWS_ElasticBlockStore_size: 50Gi
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+  sharedMemorySize: 64Mi
+  # To use postgresqlConfig, you need to have already $PGDATA set up
+  postgresqlConfig:
+    enabled: false
+    values: |
+      listen_addresses = '*'
+      max_connections = 100
+      shared_buffers = 128MB
+      effective_cache_size = 256MB
+      maintenance_work_mem = 64MB
+      checkpoint_completion_target = 0.7
+      wal_buffers = 16MB
+      default_statistics_target = 100
+      random_page_cost = 1.1
+      effective_io_concurrency = 200
+      work_mem = 4MB
+      min_wal_size = 80MB
+      max_wal_size = 1GB
+      max_worker_processes = 4
+      max_parallel_workers_per_gather = 2
+      max_parallel_workers = 4
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["database"]
+# ====================================================================================================
+# Variables for osm-seed website
+# ====================================================================================================
+web:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  serviceAccount:
+    enabled: true
+    name: ohm-web-s3-bucket-access-staging
+  priorityClass: "high-priority"
+  replicaCount: 1
+  ingressDomain: www.dev.osmseed.org
+  serviceAnnotations: {}
+  env:
+    MAILER_ADDRESS: smtp.gmail.com
+    MAILER_DOMAIN: gmail.com
+    MAILER_USERNAME: example@gmail.com
+    MAILER_PASSWORD: "1234"
+    MAILER_FROM: no-reply@example.com
+    MAILER_PORT: 25
+    NOMINATIM_URL: "nominatim"
+    OVERPASS_URL: "overpassApi"
+    OAUTH_CLIENT_ID: "abcd" # Create client ID and key as OAuth2 Application
+    OAUTH_KEY: "xyz"
+    ORGANIZATION_NAME: "OSMSeed"
+    WEBSITE_STATUS: "online"
+    API_TIMEOUT: 30
+    WEB_TIMEOUT: 30
+    RAILS_MASTER_KEY: none
+    RAILS_CREDENTIALS_YML_ENC: none
+    RAILS_LOG_LEVEL: info
+    RAILS_STORAGE_SERVICE: local
+    RAILS_STORAGE_REGION: us-east-1
+    RAILS_STORAGE_BUCKET: osmseed-website-bucket
+    EXTERNAL_CGIMAP: false
+    PASSENGER_MAX_POOL_SIZE: 6
+    OPENSTREETMAP_AUTH_ID: ""
+    OPENSTREETMAP_AUTH_SECRET: ""
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+  autoscaling:
+    enabled: true
+    minReplicas: 1
+    maxReplicas: 6
+    cpuUtilization:
+      enable: false
+      value: 85
+    memoryUtilization:
+      enable: false
+      value: 85
+    behavior:
+      scaleUp:
+        stabilizationWindowSeconds: 60
+        policyValue: 100
+        periodSeconds: 60
+      scaleDown:
+        stabilizationWindowSeconds: 60
+        policyValue: 50
+        periodSeconds: 60
+  sharedMemorySize: 256Mi
+  livenessProbeExec: true
+
+  nodeAffinity:
+    enabled: true
+    key: "nodegroup_type"
+    values: ["web"]
+  podAntiAffinity: # To set that no two pods are scheduled on the same node
+    enabled: false
+# ====================================================================================================
+# Variables for memcached. Memcached is used to store session cookies
+# ====================================================================================================
+memcached:
+  enabled: false
+  priorityClass: "high-priority"
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+# ====================================================================================================
+# Cgimap
+# ====================================================================================================
+cgimap:
+  image:
+    name: ""
+    tag: ""
+  enabled: false
+  priorityClass: "low-priority"
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 4
+    cpuUtilization: 60
+    memoryUtilization: 60
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+# ====================================================================================================
+# Variables for full-history container
+# ====================================================================================================
+fullHistory:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  priorityClass: "low-priority"
+  serviceAccount:
+    enabled: true
+    name: ohm-web-s3-bucket-access-staging
+  schedule: "* * * * *"
+  env:
+    OVERWRITE_FHISTORY_FILE: false
+    PLANET_EXPORT_METHOD: planet-dump-ng
+    DUMP_CLOUD_URL: s3://osm-seed/db.dump
+    PLANET_EPOCH_DATE: '1970-01-01'
+    PLANET_DUMP_NG_METADATA_URL: https://osmseed.org/metadata/planet-meta.yaml
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+# ====================================================================================================
+# Variables for changesets-dump container
+# ====================================================================================================
+changesetsDump:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  priorityClass: "low-priority"
+  serviceAccount:
+    enabled: true
+    name: ohm-web-s3-bucket-access-staging
+  schedule: "* * * * *"
+  env:
+    OVERWRITE_CHANGESETS_FILE: false
+    DUMP_CLOUD_URL: s3://osm-seed/db.dump
+    PLANET_EPOCH_DATE: '1970-01-01'
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+# ====================================================================================================
+# Variables for osm-seed database backup and restore
+# ====================================================================================================
+dbBackupRestore:
+  image:
+    name: ""
+    tag: ""
+  cronjobs:
+    - name: web-db
+      serviceAccount:
+        enabled: true
+        name: ohm-web-s3-bucket-access-staging
+      enabled: false
+      schedule: "* * * * *"
+      env:
+        # DB action: backup/restore
+        DB_ACTION: backup
+        # Naming backup files
+        SET_DATE_AT_NAME: true
+        BACKUP_CLOUD_FOLDER: database/web-db
+        BACKUP_CLOUD_FILE: osmseed-api-web-db
+        AWS_S3_BUCKET: secure-bucket
+        # Replication stream read at backup time to store the seqno next to the dump.
+        # Generic OSM default; deployments override it with their own stream.
+        MINUTE_REPLICATION_URL: https://planet.openstreetmap.org/replication/minute
+        # Clean up backups options
+        CLEANUP_BACKUPS: true
+        RETENTION_DAYS: "30"
+      resources:
+        enabled: false
+        requests:
+          enabled: false
+          memory: "1Gi"
+          cpu: "2"
+        limits:
+          enabled: false
+          memory: "2Gi"
+          cpu: "2"
+      nodeSelector:
+        enabled: false
+        label_key: nodegroup_type
+        label_value: web
+      nodeAffinity:
+        enabled: false
+        key: "nodegroup_type"
+        values: ["web"]
+    - name: osmcha-db
+      enabled: false
+      serviceAccount:
+        enabled: true
+        name: ohm-web-s3-bucket-access-staging
+      schedule: "* * * * *"
+      env:
+        # DB action: backup/restore
+        DB_ACTION: backup
+        # Naming backup files
+        SET_DATE_AT_NAME: true
+        BACKUP_CLOUD_FOLDER: database/osmcha-db
+        BACKUP_CLOUD_FILE: osmseed-osmcha-db
+        AWS_S3_BUCKET: secure-bucket
+        # Clean up backups options
+        CLEANUP_BACKUPS: true
+        RETENTION_DAYS: "30"
+      resources:
+        enabled: false
+        requests:
+          enabled: false
+          memory: "1Gi"
+          cpu: "2"
+        limits:
+          enabled: false
+          memory: "2Gi"
+          cpu: "2"
+      nodeSelector:
+        enabled: false
+        label_key: nodegroup_type
+        label_value: web
+      nodeAffinity:
+        enabled: false
+        key: "nodegroup_type"
+        values: ["web"]
+# ====================================================================================================
+# Variables for osm-seed for osmosis, this configuration os to get the planet dump files from apidb
+# ====================================================================================================
+planetDump:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  serviceAccount:
+    enabled: true
+    name: ohm-web-s3-bucket-access-staging
+  priorityClass: "medium-priority"
+  schedule: "* * * * *"
+  env:
+    OVERWRITE_PLANET_FILE: false
+    DUMP_CLOUD_URL: s3://osm-seed/db.dump
+    PLANET_EXPORT_METHOD: planet-dump-ng
+    PLANET_EPOCH_DATE: '1970-01-01'
+    PLANET_DUMP_NG_METADATA_URL: https://osmseed.org/metadata/planet-meta.yaml
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+# ====================================================================================================
+# Variables for replication-job, Configuration to create the replication files by, minute, hour, or day
+# ====================================================================================================
+replicationJob:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  serviceAccount:
+    enabled: true
+    name: ohm-web-s3-bucket-access-staging
+  priorityClass: "medium-priority"
+  env:
+    ENABLE_SEND_SLACK_MESSAGE: "false"
+    SLACK_WEBHOOK_URL: "null"
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+# ====================================================================================================
+# Variables for osm-seed to pupulate the apidb
+# ====================================================================================================
+populateApidb:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  priorityClass: "medium-priority"
+  serviceAccount:
+    enabled: true
+    name: ohm-web-s3-bucket-access-staging
+  env:
+    URL_FILE_TO_IMPORT: "http://download.geofabrik.de/europe/monaco-latest.osm.pbf"
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+# ====================================================================================================
+# Variables to start a pod to process osm files
+# ====================================================================================================
+osmProcessor:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  priorityClass: "medium-priority"
+  env:
+    URL_FILE_TO_PROCESS: "http://download.geofabrik.de/europe/monaco-latest.osm.pbf"
+    OSM_FILE_ACTION: simple_pbf
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+# ====================================================================================================
+# Variables for tiler-db
+# ====================================================================================================
+tilerDb:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  priorityClass: "medium-priority"
+  env:
+    POSTGRES_HOST: tiler-db
+    POSTGRES_DB: tiler-osm
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: "1234"
+    POSTGRES_PORT: 5432
+    # POSTGRES_DB_MAX_CONNECTIONS: 100
+    # POSTGRES_DB_SHARED_BUFFERS: 128MB
+    # POSTGRES_DB_WORK_MEM: 4MB
+    # POSTGRES_DB_MAINTENANCE_WORK_MEM: 64MB
+    # POSTGRES_DB_EFFECTIVE_CACHE_SIZE: 4GB
+  persistenceDisk:
+    enabled: false
+    accessMode: ReadWriteOnce
+    mountPath: /var/lib/postgresql/data
+    subPath: postgresql-d
+    # k3s: staticHostPath=true uses a fixed hostPath dir (reusable across releases); false = dynamic local-path
+    staticHostPath: false
+    localVolumeHostPath: /mnt/tiler-db-data
+    localVolumeSize: 10Gi
+    # AWS
+    AWS_ElasticBlockStore_volumeID: vol-0cf316caac04fc623
+    AWS_ElasticBlockStore_size: 20Gi
+  sharedMemorySize: 64Mi
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  # To use postgresqlConfig, you need to have already $PGDATA set up in a persistent disk
+  postgresqlConfig:
+    enabled: false
+    values: |
+      listen_addresses = '*'
+      max_connections = 100
+      shared_buffers = 128MB
+      effective_cache_size = 256MB
+      maintenance_work_mem = 64MB
+      checkpoint_completion_target = 0.7
+      wal_buffers = 16MB
+      default_statistics_target = 100
+      random_page_cost = 1.1
+      effective_io_concurrency = 200
+      work_mem = 4MB
+      min_wal_size = 80MB
+      max_wal_size = 1GB
+      max_worker_processes = 4
+      max_parallel_workers_per_gather = 2
+      max_parallel_workers = 4
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+
+# ====================================================================================================
+# Variables for tiler-imposm
+# ====================================================================================================
+tilerImposm:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  serviceAccount:
+    enabled: true
+    name: ohm-web-s3-bucket-access-staging
+  priorityClass: "medium-priority"
+  env:
+    TILER_IMPORT_FROM: osm
+    TILER_IMPORT_PBF_URL: http://download.geofabrik.de/europe/monaco-latest.osm.pbf
+    REPLICATION_URL: http://download.geofabrik.de/europe/monaco-updates/
+    SEQUENCE_NUMBER: "0"
+    OVERWRITE_STATE: false
+    UPLOAD_EXPIRED_FILES: true
+    IMPORT_NATURAL_EARTH: true
+    IMPORT_OSM_LAND: true
+    IMPOSM3_IMPORT_LAYERS: all
+    # Refresh/recreate materialized views during replication updates
+    REFRESH_MVIEWS: false
+    RECREATE_MVIEWS_ON_UPDATE: false
+    # Upload of expired-tiles files needs CLOUDPROVIDER set (aws|gcp) + bucket/creds.
+    # If CLOUDPROVIDER is unset the upload is skipped.
+    CLOUDPROVIDER: aws
+    AWS_S3_BUCKET: ""
+    AWS_ACCESS_KEY_ID: ""
+    AWS_SECRET_ACCESS_KEY: ""
+  persistenceDisk:
+    enabled: false
+    accessMode: ReadWriteOnce
+    mountPath: /mnt/data
+    # k3s: staticHostPath=true uses a fixed hostPath dir (reusable across releases); false = dynamic local-path
+    staticHostPath: false
+    localVolumeHostPath: /mnt/tiler-imposm-data
+    localVolumeSize: 10Gi
+    # AWS
+    AWS_ElasticBlockStore_volumeID: vol-1234bcd
+    AWS_ElasticBlockStore_size: 50Gi
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+# ====================================================================================================
+# Variables for tiler-server
+# ====================================================================================================
+tilerServer:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  priorityClass: "medium-priority"
+  serviceAccount:
+    enabled: true
+    name: ohm-s3-bucket-access-staging
+  replicaCount: 1
+  serviceAnnotations: {}
+  ingressDomain: tiler2.dev.openhistoricalmap.org
+  env:
+    TILER_SERVER_PORT: 9090
+    TILER_CACHE_TYPE: s3 #In case TILER_CACHE_TYPE=s3, the kubernetes teemplate will come up with a deployment pod
+    TILER_CACHE_BASEPATH: /mnt/data
+    TILER_CACHE_MAX_ZOOM: 22
+    # in case s3
+    TILER_CACHE_BUCKET: osmseed-tiler
+    TILER_CACHE_REGION: us-east-1
+    TILER_CACHE_AWS_ACCESS_KEY_ID: xyz
+    TILER_CACHE_AWS_SECRET_ACCESS_KEY: xyz/q
+    EXECUTE_REINDEX: false
+    EXECUTE_VACUUM_ANALYZE: false
+  command: "./start.sh" # ./start.sh & ./tile_cache_downloader.sh & ./expire-watcher.sh
+  # In case you use TILER_CACHE_TYPE: file with  persistenceDisk
+  persistenceDisk:
+    enabled: false
+    accessMode: ReadWriteOnce
+    mountPath: /mnt/data
+    # k3s (local-path dynamic / static hostPath)
+    localVolumeHostPath: /mnt/tiler-server-data
+    localVolumeSize: 10Gi
+    # AWS
+    AWS_ElasticBlockStore_volumeID: vol-1234bcd
+    AWS_ElasticBlockStore_size: 50Gi
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+
+# ====================================================================================================
+# Variables for tiler-server-martin (Martin + Nginx vector tile server)
+# ====================================================================================================
+tilerServerMartin:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  priorityClass: "medium-priority"
+  replicaCount: 1
+  # POSTGRES_* are injected from the tiler-db configmap (envFrom).
+  env:
+    OHM_DOMAIN: openhistoricalmap.org
+    MARTIN_WORKER_PROCESSES: 8
+    MARTIN_POOL_SIZE: 50
+    # Only needed to publish vtiles_languages.geojson to S3.
+    # If AWS_S3_BUCKET is empty the upload is skipped.
+    AWS_S3_BUCKET: ""
+    AWS_ACCESS_KEY_ID: ""
+    AWS_SECRET_ACCESS_KEY: ""
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+
+# ====================================================================================================
+# Variables for tiler-varnish (HTTP cache in front of tiler-server-martin)
+# ====================================================================================================
+tilerVarnish:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  priorityClass: "medium-priority"
+  replicaCount: 1
+  # Varnish malloc storage sizes
+  dynamicSize: "16G"
+  staticSize: "4G"
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "1"
+    limits:
+      enabled: false
+      memory: "24Gi"
+      cpu: "4"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+
+# ====================================================================================================
+# Variables for osmx-adiff-builder (builds augmented diffs from OSMX into S3)
+# ====================================================================================================
+osmxAdiffBuilder:
+  enabled: false
+  # NOTE: image repo keeps the ohmx name (not renamed in ghcr).
+  # serviceAccountName: ohm-s3-bucket-access-staging
+  # awsSecretName: ohmx-adiff-aws-creds
+  # WORKDIR inside the container is /data
+  env:
+    PLANET_PBF_URL: https://s3.amazonaws.com/planet.openhistoricalmap.org/planet/planet-latest.osm.pbf
+    REPLICATION_URL: https://s3.amazonaws.com/planet.openhistoricalmap.org/replication/minute
+    API_URL: https://www.openhistoricalmap.org
+    OSMX_INITIAL_SEQNUM: "0"
+    AWS_S3_BUCKET: s3://planet.openhistoricalmap.org
+  persistenceDisk:
+    enabled: true
+    mountPath: /data
+    size: 50Gi
+    storageClassName: ""
+    # k3s: staticHostPath=true uses a fixed hostPath dir (reusable across releases); false = dynamic local-path
+    staticHostPath: true
+    localVolumeHostPath: /mnt/osmx-adiff-data
+    localVolumeSize: 50Gi
+  resources:
+    enabled: false
+    requests:
+      memory: "2Gi"
+      cpu: "1"
+    limits:
+      memory: "4Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+
+# ====================================================================================================
+# Variables for the planet-stats daily pipeline (stats dashboard + boundary viewer)
+# Computes daily statistics from the planet file. State round-trips through S3.
+# ====================================================================================================
+planetStats:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  serviceAccount:
+    enabled: false
+    name: ""
+  priorityClass: "medium-priority"
+  schedule: "0 4 * * *"
+  env:
+    PUBLISH_TARGET: "s3"
+    DASHBOARD_DIR: "/mnt/planet-stats"
+    PLANET_STATS_STATE_S3_URI: ""
+    AWS_S3_ENDPOINT: ""
+  resources:
+    enabled: false
+  nodeSelector:
+    enabled: false
+  nodeAffinity:
+    enabled: false
+
+
+# ====================================================================================================
+# Tiler cache: runs sqs_processor.py (purge/seed from AWS SQS) + main.py (/clean-cache API), like the compose tiler_sqs_cleaner
+# ====================================================================================================
+tilerCache:
+  enabled: false
+  # Default image for standalone/direct installs; chartpress overrides name/tag
+  # in the umbrella chart (valuesPath osm-seed.tilerCache.image).
+  image:
+    name: "ghcr.io/openhistoricalmap/tiler-cache"
+    tag: "0.0.1"
+  replicaCount: 1
+  env:
+    PORT: 8000
+    ENVIRONMENT: development
+    # Varnish endpoint to send BAN requests. Empty => http://<release>-tiler-varnish:6081
+    VARNISH_URL: ""
+    ZOOM_LEVELS_TO_DELETE: 13,14,15,16,17,18,19,20
+    # SQS processor (purge/seed): remote AWS queue + credentials
+    SQS_QUEUE_URL: ""
+    AWS_REGION_NAME: us-east-1
+    # AWS creds for boto3. On EKS use a serviceAccount/IRSA instead and leave these empty.
+    AWS_ACCESS_KEY_ID: ""
+    AWS_SECRET_ACCESS_KEY: ""
+  resources:
+    enabled: false
+    requests:
+      memory: "256Mi"
+      cpu: "0.25"
+    limits:
+      memory: "512Mi"
+      cpu: "0.5"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+
+# ====================================================================================================
+# Tiler monitor (pipeline): FastAPI that checks changesets reach the tiler DB / tiles / S3.
+# Runs only pipeline-monitor (main.py); the language monitor is a separate workload.
+# ====================================================================================================
+tilerMonitorPipeline:
+  enabled: false
+  # Default image for standalone/direct installs; chartpress overrides name/tag
+  # in the umbrella chart (valuesPath osm-seed.tilerMonitorPipeline.image).
+  image:
+    name: "ghcr.io/openhistoricalmap/tiler-monitor-pipeline"
+    tag: "0.0.1"
+  replicaCount: 1
+  env:
+    MONITOR_PORT: 8001
+    OHM_API_BASE: https://www.openhistoricalmap.org/api/0.6
+    CHANGESET_LIMIT: 30
+    TILE_CHECK_ZOOM: 16
+    TILER_MONITORING_CHECK_INTERVAL: "1h"
+    TILER_MONITORING_MISSING_THRESHOLD_PCT: 10
+    TILER_MONITORING_MAX_RETRIES: 3
+    TILER_MONITORING_FULL_CHECK_SAMPLE_PCT: 25
+    TILER_MONITORING_BASE_URL: ""
+    TILER_MONITORING_SLACK_WEBHOOK_URL: ""
+    OHM_COMMENT_USER: ""
+    OHM_COMMENT_PASSWORD: ""
+    VERBOSE_LOGGING: "false"
+  # SQLite retry store lives here (TILER_MONITORING_RETRY_DB defaults to /data/pipeline_retries.db)
+  persistenceDisk:
+    enabled: false
+    mountPath: /data
+    # k3s: dynamic local-path, or static hostPath when staticHostPath=true
+    staticHostPath: false
+    localVolumeHostPath: /mnt/tiler-monitor-pipeline-data
+    localVolumeSize: 1Gi
+    # AWS
+    AWS_ElasticBlockStore_volumeID: ""
+    AWS_ElasticBlockStore_size: 1Gi
+  resources:
+    enabled: false
+    requests:
+      memory: "256Mi"
+      cpu: "0.25"
+    limits:
+      memory: "512Mi"
+      cpu: "0.5"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+
+# ====================================================================================================
+# Tiler monitor (language): CronJob that recreates mviews + restarts Martin when new languages appear.
+# Needs RBAC (exec into imposm, rollout restart Martin) — see templates/tiler-monitor-language/rbac.yaml.
+# ====================================================================================================
+tilerMonitorLanguage:
+  enabled: false
+  image:
+    name: "ghcr.io/openhistoricalmap/tiler-monitor-language"
+    tag: "0.0.1"
+  # hourly
+  schedule: "0 * * * *"
+  # kill a run if it exceeds this (mview recreation can take a while)
+  activeDeadlineSeconds: 5400
+  env:
+    TILER_MONITORING_NIM_NUMBER_LANGUAGES: 5
+    TILER_MONITORING_FORCE_LANGUAGES_GENERATION: "false"
+  resources:
+    enabled: false
+    requests:
+      memory: "128Mi"
+      cpu: "0.1"
+    limits:
+      memory: "256Mi"
+      cpu: "0.25"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+
+# ====================================================================================================
+# Variables for tiler-server cache cleaner, only avaliable in case the TILER_CACHE_TYPE = s3
+# ====================================================================================================
+tilerServerCacheCleaner:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  priorityClass: "medium-priority"
+  serviceAccount:
+    enabled: true
+    name: ohm-web-s3-bucket-access-staging
+  replicaCount: 1
+  command: "./tile_cache_downloader.sh & ./expire-watcher.sh"
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  env:
+    KILL_PROCESS: manually
+    MAX_NUM_PS: 3
+    PROCESS_NAME: tegola
+  autoscaling:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 2
+    cpuUtilization: 60
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+
+tilerCacheCleanerJob:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  priorityClass: "medium-priority"
+  tilesFile: imposm/imposm3_expire_dir/latest.tiles
+  minZoom: 0
+  maxZoom: 20
+  overwrite: true
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+# ====================================================================================================
+# Variables for Tasking Manager DB
+# ====================================================================================================
+tmDb:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  priorityClass: "medium-priority"
+  env:
+    POSTGRES_DB: tm
+    POSTGRES_PASSWORD: tm
+    POSTGRES_USER: postgres
+  persistenceDisk:
+    enabled: false
+    mountPath: /var/lib/postgresql/data
+    subPath: postgresql-db
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+# ====================================================================================================
+# Variables for Tasking Manager API
+# ====================================================================================================
+
+tmApi:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  priorityClass: "medium-priority"
+  replicaCount: 1
+  ingressDomain: tm-api.dev.osmseed.org
+  serviceAnnotations: {}
+  env:
+    POSTGRES_HOST: "tm"
+    POSTGRES_DB: "tm"
+    POSTGRES_PASSWORD: "tm"
+    POSTGRES_USER: "postgres"
+    POSTGRES_PORT: 5432
+    TM_ORG_NAME: "OpenStreetMap"
+    TM_ORG_CODE: "OSM"
+    TM_ORG_URL: "openstreetmap.org"
+    TM_ORG_PRIVACY_POLICY_URL: "openstreetmap.org/copyright"
+    TM_ORG_GITHUB: "github.com/openstreetmap"
+    OSM_SERVER_URL: "https://openstreetmap.org"
+    OSM_NOMINATIM_SERVER_URL: "https://nominatim.openstreetmap.org"
+    OSM_REGISTER_URL: "https://openstreetmap.org/user/new"
+    ID_EDITOR_URL: "https://openstreetmap.org/edit?editor=id"
+    POTLATCH2_EDITOR_URL: "https://openstreetmap.org/edit?editor=potlatch2"
+    TM_SECRET: "s0m3l0ngr4nd0mstr1ng-b3cr34tiv3"
+    TM_CONSUMER_KEY: "example"
+    TM_CONSUMER_SECRET: "example"
+    TM_EMAIL_FROM_ADDRESS: "no-reply@openstreetmap.org"
+    TM_SMTP_HOST: "email-smtp.us-east-1.amazonaws.com"
+    TM_SMTP_PORT: 25
+    TM_SMTP_USER: ""
+    TM_SMTP_PASSWORD: ""
+    TM_DEFAULT_LOCALE: "en"
+    TM_APP_API_URL: ""
+    TM_APP_BASE_URL: ""
+    OHSOME_STATS_TOKEN: "dummy-token-for-migrations"
+    POSTGRES_TEST_DB: "postgresql://user:pass@db:5432/test_db"
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+# ====================================================================================================
+# Nominatim UI, The image need to be update with your own docker image
+# ====================================================================================================
+nominatimUI:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+# ====================================================================================================
+# Variables for nominatim api
+# ====================================================================================================
+nominatimApi:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  priorityClass: "medium-priority"
+  serviceAnnotations: {}
+  replicaCount: 1
+  ingressDomain: nominatim-api.dev.osmseed.org
+  env:
+    PBF_URL: http://download.geofabrik.de/europe/monaco-latest.osm.pbf
+    REPLICATION_URL: http://download.geofabrik.de/europe/monaco-updates
+    REPLICATION_UPDATE_INTERVAL: 86400
+    REPLICATION_RECHECK_INTERVAL: 900
+    FREEZE: false
+    IMPORT_WIKIPEDIA: false
+    IMPORT_US_POSTCODES: false
+    IMPORT_GB_POSTCODES: false
+    IMPORT_TIGER_ADDRESSES: false
+    THREADS: 4
+    NOMINATIM_PASSWORD: psw1234
+    PGDATA: /var/lib/postgresql/14/main
+    NOMINATIM_ADDRESS_LEVEL_CONFIG_URL: 
+      https://gist.githubusercontent.com/lonvia/8502c61b3dd159e67eb8be8368d864c1/raw/d05a1d681230632bb2e35cbf363f2baec8acd657/address-levels.json
+    UPDATE_MODE: continuous #Options: `continuous`/`once`/`catch-up`/`none` (default: `none`)
+    OSMSEED_WEB_API_DOMAIN: www.openstreetmap.org
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  persistenceDisk:
+    enabled: true
+    accessMode: ReadWriteOnce
+    mountPath: /var/lib/postgresql/14/main
+    subPath: nominatim-pgdata
+    # k3s: staticHostPath=true uses a fixed hostPath dir (reusable across releases); false = dynamic local-path
+    staticHostPath: false
+    localVolumeHostPath: /mnt/nominatim-db-data
+    localVolumeSize: 10Gi
+    # AWS
+    AWS_ElasticBlockStore_volumeID: vol-0403ccb65fb4a85e9
+    AWS_ElasticBlockStore_size: 100Gi
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+
+# ====================================================================================================
+# Variables for overpass-api
+# ====================================================================================================
+overpassApi:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  priorityClass: "medium-priority"
+  serviceAnnotations: {}
+  ingressDomain: overpass-api.dev.osmseed.org
+  env:
+    OVERPASS_META: "yes"
+    OVERPASS_MODE: init
+    OVERPASS_PLANET_URL: http://download.geofabrik.de/europe/monaco-latest.osm.bz2
+    OVERPASS_DIFF_URL: http://download.openstreetmap.fr/replication/europe/monaco/minute/
+    OVERPASS_RULES_LOAD: 10
+    OVERPASS_PLANET_PREPROCESS: 'mv /db/planet.osm.bz2 /db/planet.osm.pbf && osmium
+      cat -o /db/planet.osm.bz2 /db/planet.osm.pbf && rm /db/planet.osm.pbf'
+    OVERPASS_REPLICATION_SEQUENCE_NUMBER: 5201000
+    OVERPASS_ALLOW_DUPLICATE_QUERIES: "yes"
+  persistenceDisk:
+    enabled: false
+    accessMode: ReadWriteOnce
+    mountPath: /db
+    # k3s: staticHostPath=true uses a fixed hostPath dir (reusable across releases); false = dynamic local-path
+    staticHostPath: false
+    localVolumeHostPath: /mnt/overpass-api-db-data
+    localVolumeSize: 10Gi
+    # AWS
+    AWS_ElasticBlockStore_volumeID: vol-1234bcd
+    AWS_ElasticBlockStore_size: 50Gi
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+# ====================================================================================================
+# Variables for taginfo
+# ====================================================================================================
+# ====================================================================================================
+# taginfo - web frontend (HTTP server)
+# ====================================================================================================
+taginfoWeb:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  replicas: 1
+  priorityClass: "medium-priority"
+  serviceAccount:
+    enabled: false
+    name: ""
+  serviceAnnotations: {}
+  ingressDomain: taginfo-dev.staging.openhistoricalmap.org
+  env:
+    OVERWRITE_CONFIG_URL: ""
+    TAGINFO_DB_BASE_URL: https://planet.openhistoricalmap.org.s3.amazonaws.com/taginfo
+    ENVIRONMENT: development
+    FETCH_DB_FILES: "false"
+    INSTANCE_NAME: "OHM Taginfo"
+    INSTANCE_DESCRIPTION: "This is a taginfo test instance"
+    INSTANCE_ICON: /img/logo/world.png
+    INSTANCE_CONTACT: Anonymous
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "500m"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+
+# ====================================================================================================
+# taginfo - data processor (CronJob: downloads planet, builds DBs, uploads S3)
+# ====================================================================================================
+taginfoDataProcessor:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  schedule: "0 2 */3 * *"
+  activeDeadlineSeconds: 86400
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  priorityClass: "medium-priority"
+  serviceAccount:
+    enabled: false
+    name: ""
+  env:
+    URL_PLANET_FILE_STATE: https://planet.osm.org/pbf/state.txt
+    URL_HISTORY_PLANET_FILE_STATE: https://planet.osm.org/pbf/full-history/state.txt
+    URL_PLANET_FILE: https://planet.osm.org/pbf/planet-latest.osm.pbf
+    URL_HISTORY_PLANET_FILE: https://planet.osm.org/pbf/full-history/history-latest.osm.pbf
+    TIME_UPDATE_INTERVAL: 24h
+    TAGINFO_PROJECT_REPO: https://github.com/taginfo/taginfo-projects.git
+    DOWNLOAD_DB: "languages wiki"
+    CREATE_DB: "db projects chronology"
+    ENVIRONMENT: development
+    AWS_S3_BUCKET: taginfo
+    INTERVAL_DOWNLOAD_DATA: 3600
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "13Gi"
+      cpu: "3600m"
+    limits:
+      enabled: false
+      memory: "14Gi"
+      cpu: "3800m"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: job
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["job"]
+# ====================================================================================================
+# Variables for osm-simple-metrics
+# ====================================================================================================
+osmSimpleMetrics:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  serviceAccount:
+    enabled: true
+    name: ohm-web-s3-bucket-access-staging
+  priorityClass: "medium-priority"
+  schedule: "* */1 * * *"
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+# ====================================================================================================
+# Variables for osm-simple-metrics
+# ====================================================================================================
+monitoringReplication:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  priorityClass: "medium-priority"
+  serviceAccount:
+    enabled: true
+    name: ohm-web-s3-bucket-access-staging
+  schedule: "* */1 * * *"
+  env:
+    CREATE_MISSING_FILES: empty
+    REPLICATION_SEQUENCE_NUMBER: "109789"
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+# ====================================================================================================
+# Variables for changeset-replication-job, Configuration to create the replication files by, minute, hour, or day
+# ====================================================================================================
+changesetReplicationJob:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  serviceAccount:
+    enabled: true
+    name: ohm-web-s3-bucket-access-staging
+  priorityClass: "medium-priority"
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+
+# ====================================================================================================
+# Variables for osmcha web builder
+# ====================================================================================================
+osmchaWeb:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+# ====================================================================================================
+# Variables for osmcha Api
+# ====================================================================================================
+osmchaApi:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  ingressDomain: osmcha.dev.osmseed.org
+  priorityClass: "medium-priority"
+  env:
+    DJANGO_SETTINGS_MODULE: "config.settings.production"
+    OSMCHA_FRONTEND_VERSION: "v0.86.0-production"
+    DJANGO_SECRET_KEY: abc
+    ## ohm
+    # OAUTH_OSM_KEY: abc
+    # OAUTH_OSM_SECRET: bdc
+    DJANGO_SECURE_SSL_REDIRECT: "False"
+    OSM_SERVER_URL: https://www.osmseed.org
+    OAUTH_REDIRECT_URI: https://osmcha-staging.osmseed.org/oauth-landing.html
+    OSM_PLANET_BASE_URL: https://s3.amazonaws.com/planet.osmseed.org/replication/changesets/
+    ## frontend
+    OSMCHA_URL: https://osmcha-staging.osmseed.org
+    OSMCHA_API_URL: www.osmseed.org
+    # REACT_APP_OSM_URL: https://www.osmseed.org
+    # REACT_APP_OSM_API: https://www.osmseed.org/api/0.6
+    # REACT_APP_OVERPASS_BASE: //overpass-api.osmseed.org/api/interpreter
+    # REACT_APP_DISABLE_REAL_CHANGESETS: 1
+    # REACT_APP_MAPBOX_ACCESS_TOKEN: "pk.abc.df"
+    OAUTH2_OSM_KEY: abc
+    OAUTH2_OSM_SECRET: xyz
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+  fetch_changesets_cronjob: "*/2 * * * *"
+  process_changesets_cronjob: "*/2 * * * *"
+# ====================================================================================================
+# Variables for osmcha DB
+# ====================================================================================================
+osmchaDb:
+  enabled: false
+  image:
+    name: ""
+    tag: ""
+  priorityClass: "medium-priority"
+  env:
+    POSTGRES_DB: osmcha-db
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: "1234"
+  resources:
+    enabled: false
+    requests:
+      enabled: false
+      memory: "1Gi"
+      cpu: "2"
+    limits:
+      enabled: false
+      memory: "2Gi"
+      cpu: "2"
+  persistenceDisk:
+    enabled: false
+    accessMode: ReadWriteOnce
+    mountPath: /var/lib/postgresql/data
+    # k3s: staticHostPath=true uses a fixed hostPath dir (reusable across releases); false = dynamic local-path
+    staticHostPath: false
+    localVolumeHostPath: /mnt/db-data/osmcha-data
+    localVolumeSize: 10Gi
+    # AWS
+    AWS_ElasticBlockStore_volumeID: vol-1234bcd
+    AWS_ElasticBlockStore_size: 50Gi
+  nodeSelector:
+    enabled: false
+    label_key: nodegroup_type
+    label_value: web
+  nodeAffinity:
+    enabled: false
+    key: "nodegroup_type"
+    values: ["web"]
+
+# ====================================================================================================
+# Planet server files
+# ====================================================================================================
+planetFiles:
+  enabled: false
+  image:
+    name: ""
+    tag: ""

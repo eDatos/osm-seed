@@ -1,0 +1,36 @@
+# EDATOS-5774: local DEVELOPMENT override (ARTE Consultores).
+# Runs the SAME 'web' service in RAILS_ENV=development with hot-reload of HTML (app/views) and CSS
+# (app/assets/stylesheets), WITHOUT touching upstream and WITHOUT changing anything else: same 8088
+# host port, same CAS login, same DB/memcache. Toggled by `up.sh <env> --dev`, which adds this file
+# as a 3rd -f on top of web.yml + override.local.yml. Everything not set here (ports, CAS env,
+# depends_on) is inherited from those files.
+#
+# How it works: start.sh branches on ENVIRONMENT; in "development" it reuses the production
+# setup_env_vars() (CAS/OIDC, URLs, iD OAuth, memcache, mailer, Nominatim/Overpass, credentials,
+# doorkeeper key) and then runs `rails server -e development` on :80 instead of Apache/Passenger.
+# Sprockets (dartsass-sprockets) compiles the .scss on demand and ERB views are re-read per request,
+# so editing files under openstreetmap-website/app/{views,assets/stylesheets} shows up on a browser
+# reload — no rebuild, no restart.
+#
+# Usage:
+#   bash up.sh local --dev     # this override + development
+#   bash up.sh local           # back to production (this file is simply not applied)
+#
+# Note: without Apache there is no fcgi-proxy to CGImap, so /api/0.6/map is served by Rails (slower on
+# heavy map loads). Irrelevant for iterating on HTML/CSS.
+
+services:
+  web:
+    environment:
+      # EDATOS-5774: switch start.sh into its development branch (rails server + hot-reload).
+      ENVIRONMENT: "development"
+    volumes:
+      # EDATOS-5774: live-edit HTML and CSS straight from the host working tree. Mounted GRANULARLY
+      # (not the whole app/) on purpose, so build-time artifacts under app/assets/javascripts
+      # (e.g. the i18n exports baked at image build) are NOT shadowed by the mount. Add more paths
+      # here if you also need to hot-edit JS/helpers/components.
+      - ../../openstreetmap-website/app/views:/var/www/app/views
+      - ../../openstreetmap-website/app/assets/stylesheets:/var/www/app/assets/stylesheets
+      # EDATOS-5774: mount the (edited) start.sh over the one baked in the image so the development
+      # branch takes effect WITHOUT rebuilding. Once committed + rebuilt this is redundant but harmless.
+      - ../images/web/start.sh:/var/www/start.sh

@@ -1,0 +1,107 @@
+{{- if .Values.nominatimApi.enabled }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}-nominatim
+  labels:
+    app: {{ template "osm-seed.name" . }}
+    component: nominatim-api-statefulset
+    environment: {{ .Values.environment }}
+    release: {{ .Release.Name }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ template "osm-seed.name" . }}
+      release: {{ .Release.Name }}
+      run: {{ .Release.Name }}-nominatim
+  serviceName: {{ .Release.Name }}-nominatim
+  template:
+    metadata:
+      labels:
+        app: {{ template "osm-seed.name" . }}
+        release: {{ .Release.Name }}
+        run: {{ .Release.Name }}-nominatim
+    spec:
+      priorityClassName: {{ .Release.Name }}-{{ .Values.nominatimApi.priorityClass | default "medium-priority" }}
+      containers:
+        - name: nominatim-api
+          image: "{{ .Values.nominatimApi.image.name }}:{{ .Values.nominatimApi.image.tag }}"
+          ports:
+            - name: postgres
+              containerPort: 5432
+              protocol: TCP
+            - name: api
+              containerPort: 8080
+              protocol: TCP
+          env:
+            {{- range $k, $v := .Values.nominatimApi.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          # livenessProbe:
+          #   httpGet:
+          #     path: /status
+          #     port: 8080
+          #   initialDelaySeconds: 40000
+          #   timeoutSeconds: 5
+          #   failureThreshold: 6
+          volumeMounts:
+            - name: nominatim-db-storage
+              mountPath: {{ .Values.nominatimApi.persistenceDisk.mountPath }}
+              subPath: {{ .Values.nominatimApi.persistenceDisk.subPath }}
+          {{- if .Values.nominatimApi.resources.enabled }}
+          resources:
+            {{- if .Values.nominatimApi.resources.requests.enabled }}
+            requests:
+              memory: {{ .Values.nominatimApi.resources.requests.memory }}
+              cpu: {{ .Values.nominatimApi.resources.requests.cpu }}
+            {{- end }}
+            {{- if .Values.nominatimApi.resources.limits.enabled }}
+            limits:
+              memory: {{ .Values.nominatimApi.resources.limits.memory }}
+              cpu: {{ .Values.nominatimApi.resources.limits.cpu }}
+            {{- end }}
+          {{- end }}
+          
+        {{- if and .Values.nominatimApi.enabled .Values.nominatimUI.enabled }}
+        - name: nominatim-ui
+          image: "{{ .Values.nominatimUI.image.name }}:{{ .Values.nominatimUI.image.tag }}"
+          ports:
+            - containerPort: 80
+              name: ui
+              protocol: TCP
+          command: ["/bin/sh", "-c"]
+          args:
+            - >
+              echo "Nominatim_Config.Nominatim_API_Endpoint = 'https://{{ .Values.nominatimApi.ingressDomain }}/';"
+              >> /usr/share/nginx/html/ui/theme/config.theme.js &&
+              nginx -g "daemon off;"
+        {{- end }}
+      volumes:
+        - name: nominatim-db-storage
+        {{- if .Values.nominatimApi.persistenceDisk.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-nominatim-pv-claim
+        {{- else }}
+          emptyDir: {}
+        {{- end }}
+      {{- if .Values.nominatimApi.nodeSelector.enabled }}
+      nodeSelector:
+        {{ .Values.nominatimApi.nodeSelector.label_key }} : {{ .Values.nominatimApi.nodeSelector.label_value }}
+      {{- end }}
+      # Affinity settings
+      {{- if .Values.nominatimApi.nodeAffinity.enabled }}
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: {{ .Values.nominatimApi.nodeAffinity.key }}
+                    operator: In
+                    values:
+                    {{- range .Values.nominatimApi.nodeAffinity.values }}
+                      - {{ . | quote }}
+                    {{- end }}
+      {{- end }}
+{{- end }}

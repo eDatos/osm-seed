@@ -1,0 +1,218 @@
+# EDATOS-5784: local override (ARTE Consultores)
+# Adapts the osm-seed deployment to the local environment WITHOUT modifying any upstream file.
+#
+# Main reason: the project folder lives on a network/mapped drive (W:/"entorno de
+# trabajo"). Docker Desktop CANNOT bind-mount network paths, so all persistent storage is
+# reassigned to Docker-managed *named volumes* (they live inside the Docker VM, not on the
+# shared disk). Volumes are merged by target path, so these entries REPLACE the `../data/*`
+# bind-mounts from the osm-seed compose files.
+#
+# Usage (base compose + this override):
+#   docker compose -f compose/web.yml -f compose/override.local.yml up -d --build
+
+services:
+  # EDATOS-5784: the osmseed-web:v1 image includes a fix in start.sh (removes Apache PID files on startup)
+  # to avoid the "httpd already running" restart loop after suspending/resuming the machine.
+  db:
+    # EDATOS-5784: wal_level=logical is a prerequisite for osmdbt (minutely replication). The osm-logical plugin
+    # already ships in the image; the postgres user (superuser) already has the REPLICATION attribute.
+    command:
+      - "postgres"
+      - "-c"
+      - "wal_level=logical"
+      - "-c"
+      - "max_replication_slots=10"
+      - "-c"
+      - "max_wal_senders=10"
+      # EDATOS-5926: PostgreSQL 17 gates logical-decoding output plugins behind the output_plugin_libraries
+      # allowlist (default pgoutput,test_decoding); osm-logical must be added or osmdbt stalls the adiff pipeline.
+      - "-c"
+      - "output_plugin_libraries=pgoutput,test_decoding,osm-logical"
+    volumes:
+      - osm-db-data:/var/lib/postgresql/data
+    # EDATOS-5806: local-only DB port for SQL clients (DBeaver/psql). Bound to 127.0.0.1 so it is reachable only
+    # from this host, never the network. The base web.yml leaves the port commented out (no ports
+    # key), so this just ADDS the mapping (no !override needed). Parameterized from deploy.env.
+    ports:
+      - "127.0.0.1:${OSM_DB_PORT:-55432}:5432"
+
+  # EDATOS-5784: web host port parameterized by environment. The base web.yml hardcodes 80:80; with
+  # !override we replace the ports list WITHOUT touching the upstream file.
+  web:
+    ports: !override
+      - "${WEB_PORT:-80}:80"
+    # EDATOS-5806: CAS / OIDC injected from deploy.env via compose interpolation (up.sh exports the
+    # deploy.env values, so ${OSM_PUBLIC_URL} inside CAS_OIDC_REDIRECT_URI is already expanded here).
+    # start.sh renders these into config/settings.local.yml; if CAS_OIDC_ISSUER is empty, CAS is off
+    # and the OSM keeps password login. These add to the web env_file (.env.web/.env.db).
+    environment:
+      CAS_OIDC_ISSUER: "${CAS_OIDC_ISSUER:-}"
+      CAS_OIDC_CLIENT_ID: "${CAS_OIDC_CLIENT_ID:-}"
+      CAS_OIDC_CLIENT_SECRET: "${CAS_OIDC_CLIENT_SECRET:-}"
+      CAS_OIDC_REDIRECT_URI: "${CAS_OIDC_REDIRECT_URI:-}"
+      CAS_OIDC_SCOPE: "${CAS_OIDC_SCOPE:-openid,profile,groups}"
+      CAS_APP_CODE: "${CAS_APP_CODE:-CAPTURA_GEO}"
+      CAS_ACL_CLAIM: "${CAS_ACL_CLAIM:-acl}"
+      CAS_ROLE_ADMIN: "${CAS_ROLE_ADMIN:-ADMINISTRADOR}"
+      CAS_ROLE_OSMCHA: "${CAS_ROLE_OSMCHA:-TECNICO_DIFUSION}"
+      CAS_ROLE_MAPPER: "${CAS_ROLE_MAPPER:-TECNICO_PRODUCCION}"
+      CAS_SERVICE_LOGOUT_URL: "${CAS_SERVICE_LOGOUT_URL:-}"
+      # EDATOS-5806: default map view fed to start.sh -> settings.local.yml -> OSM.defaultLocation.
+      DEFAULT_MAP_LAT: "${DEFAULT_MAP_LAT:-}"
+      DEFAULT_MAP_LON: "${DEFAULT_MAP_LON:-}"
+      DEFAULT_MAP_ZOOM: "${DEFAULT_MAP_ZOOM:-}"
+      # EDATOS-5829: base URL of the external eDatos navbar (MetamacNavBar). start.sh renders it into
+      # settings.local.yml (edatos_navbar_url); the _edatos_navbar partial and the CSP initializer read
+      # it at request time. Empty disables the navbar. From deploy.env.
+      EDATOS_NAVBAR_URL: "${EDATOS_NAVBAR_URL:-}"
+      # EDATOS-5774: corporate Alisios theme toggle. start.sh renders it into settings.local.yml
+      # (alisios_theme); _head.html.erb reads Settings.alisios_theme to link alisios.scss. Empty/false
+      # disables it. Does NOT touch the MetamacNavBar. From deploy.env.
+      ALISIOS_THEME: "${ALISIOS_THEME:-}"
+      # EDATOS-5831: URL of the eDatos design-system token sheet (the --edatos-* custom properties the
+      # Alisios theme derives every colour/font/spacing from). start.sh renders it into
+      # settings.local.yml (edatos_theme_css_url); _head.html.erb links it before alisios.scss and the
+      # CSP initializer whitelists its host. Required whenever ALISIOS_THEME is on. From deploy.env.
+      EDATOS_THEME_CSS_URL: "${EDATOS_THEME_CSS_URL:-}"
+      # EDATOS-5926: OSMCha's OAuth2 client_id/secret + public URL, so start.sh (setup_oauth_apps) can
+      # (re)create the OSMCha OAuth2 application in the OSM. From deploy.env (common metadata).
+      OSMCHA_OAUTH_KEY: "${OSMCHA_OAUTH_KEY:-}"
+      OSMCHA_OAUTH_SECRET: "${OSMCHA_OAUTH_SECRET:-}"
+      OSMCHA_PUBLIC_URL: "${OSMCHA_PUBLIC_URL:-}"
+      # EDATOS-5941: path prefix (path of OSM_PUBLIC_URL; empty = root). Must equal the build-arg in web.yml.
+      OSM_BASE_PATH: "${OSM_BASE_PATH:-}"
+
+  # EDATOS-5784: CGImap (C++) speeds up heavy reads (/api/0.6/map). The web (Apache) fcgi-proxies to
+  # it via CGIMAP_URL:CGIMAP_PORT. No host port (internal network only) -> no collision
+  # with web's :80. Storage on a named volume (network drive).
+  cgimap:
+    image: osmseed-cgimap:v1
+    build:
+      # EDATOS-5784: build context = the openstreetmap-cgimap submodule's own working tree (see CLAUDE.md,
+      # "Building images from the local clones"). The Dockerfile itself stays in osm-seed, so it
+      # is referenced from outside that context. The osm-seed-local scripts (start.sh, liveness.sh)
+      # are NOT in that context, so they are pulled from the named "osmseed" additional context
+      # (= osm-seed/images/cgimap) via COPY --from=osmseed.
+      context: ../../openstreetmap-cgimap
+      dockerfile: ../osm-seed/images/cgimap/Dockerfile
+      additional_contexts:
+        - osmseed=../images/cgimap
+        # EDATOS-5941: common-metadata resolver (inert locally: no bootstrap file). See CLAUDE.md.
+        - edatoscfg=../../config
+        - edatoslib=../../edatos_config
+    env_file:
+      - ../envs/.env.db
+    volumes:
+      - cgimap-data:/apps/data/
+    depends_on:
+      - db
+    restart: always
+
+  # EDATOS-5784: changeset replication feed for OSMCha:
+  # produces replication/changesets (state.yaml + NNN/NNN/NNN.osm.gz) by reading the apidb.
+  changeset-replication:
+    build:
+      context: ../images/changeset-replication-job
+      dockerfile: Dockerfile
+      additional_contexts:
+        - edatoscfg=../../config
+        - edatoslib=../../edatos_config
+    env_file:
+      - ../envs/.env.db
+    # EDATOS-5926: upstream's start.sh hardcodes its 60s loop, so the period is rewritten at start
+    # instead of editing the file. It pairs with the osmcha fetcher's — see CLAUDE.md, "Known gotchas".
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        sed -i "s/sleep 60s/sleep 25s/" /app/start.sh
+        exec bash /app/start.sh
+    volumes:
+      - changeset-data:/mnt/changesets
+    depends_on:
+      - db
+    restart: always
+
+  # EDATOS-5784: minutely DATA replication (osmdbt) produces state.txt (sequenceNumber=) + NNN/NNN/NNN.osc.gz
+  # by reading PostgreSQL logical replication. Creates the 'osm_repl' slot itself. No S3 (local).
+  replication-job:
+    build:
+      context: ../images/replication-job
+      dockerfile: Dockerfile
+      additional_contexts:
+        - edatoscfg=../../config
+        - edatoslib=../../edatos_config
+    env_file:
+      - ../envs/.env.db
+    environment:
+      CLOUDPROVIDER: "none"
+      REPLICATION_SLOT: "osm_repl"
+      WORKING_DIRECTORY: "/mnt/data"
+    volumes:
+      - minute-data:/mnt/data
+      - osmx-data:/mnt/osmx   # shared with adiff-builder to seed the .osmx
+    depends_on:
+      - db
+    restart: always
+
+  # EDATOS-5784: augmented-diff generator (osmx-adiff-builder) consumes the minutely feed (feeds-web:8084),
+  # generates per-changeset split-adiffs with osmx-rs, merges them and writes to bucket-data/changesets.
+  adiff-builder:
+    build:
+      context: ../../osmx-adiff-builder
+      dockerfile: Dockerfile
+    environment:
+      OSMX_DB: "/mnt/osmx/planet.osmx"
+      STAGE_DIR: "/mnt/osmcha"
+      # EDATOS-5926: reads the minutely feed from the consolidated feeds-web (was the minute-web nginx).
+      REPLICATION_URL: "http://feeds-web:8084"
+    volumes:
+      - osmx-data:/mnt/osmx
+      - osmcha-stage:/mnt/osmcha
+    depends_on:
+      - feeds-web
+    restart: always
+
+  # EDATOS-5926: one nginx replaces replication-web/minute-web/adiff-web, serving the three feeds on their
+  # original host ports/paths (no consumer URL changes). See CLAUDE.md, "The augmented-diff pipeline".
+  feeds-web:
+    build:
+      context: ../images/feeds-web
+      dockerfile: Dockerfile
+    volumes:
+      - changeset-data:/srv/changesets:ro
+      - minute-data:/srv/minute:ro
+      - osmcha-stage:/srv/adiff:ro
+    ports:
+      - "${FEED_PORT:-8082}:8082"
+      - "${ADIFF_PORT:-8083}:8083"
+      - "${MINUTE_PORT:-8084}:8084"
+    depends_on:
+      - changeset-replication
+      - replication-job
+    restart: always
+
+  # EDATOS-5941: one origin with the deployment prefixes (Traefik's routing in arte), to validate them
+  # locally. Only under the "prefix" profile (`up.sh <env> --prefix`); see README.md.
+  prefix-proxy:
+    profiles: ["prefix"]
+    build:
+      context: ../../etc/local-prefix-proxy
+    environment:
+      OSM_PREFIX: "${OSM_BASE_PATH:-}"
+      OSMCHA_PREFIX: "${OSMCHA_BASE_PATH:-}"
+      WEB_PORT: "${WEB_PORT:-80}"
+      OSMCHA_PORT: "${OSMCHA_PORT:-8000}"
+      ADIFF_PORT: "${ADIFF_PORT:-8083}"
+    ports:
+      - "${PREFIX_PROXY_PORT:-8090}:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: always
+
+volumes:
+  osm-db-data:
+  changeset-data:
+  cgimap-data:
+  minute-data:
+  osmx-data:
+  osmcha-stage:
